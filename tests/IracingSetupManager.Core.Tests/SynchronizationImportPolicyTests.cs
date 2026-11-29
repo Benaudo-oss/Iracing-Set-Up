@@ -26,6 +26,20 @@ public sealed class SynchronizationImportPolicyTests
     }
 
     [Fact]
+    public void RecognizesBare963OnlyAsAnExactGridAndGoAlias()
+    {
+        var analyzer = new SetupMetadataAnalyzer();
+        var metadata = analyzer.Analyze("26S4-W12-GnG-Monza-963-R-WET.sto");
+        Assert.Equal("Porsche 963 GTP", metadata.Car);
+        Assert.Equal("GTP", metadata.Category);
+        Assert.Equal(12, metadata.Week);
+        Assert.True(SynchronizationImportPolicy.Allows(new(["Grid & Go"], ["GTP"]), metadata));
+        Assert.False(SynchronizationImportPolicy.Allows(new(["Grid & Go"], ["GT3"]), metadata));
+        Assert.NotEqual(metadata.Car, analyzer.Analyze("26S4-W12-VRS-Monza-963-R-WET.sto").Car);
+        Assert.NotEqual(metadata.Car, analyzer.Analyze("26S4-W12-GnG-Monza-1963-R-WET.sto").Car);
+    }
+
+    [Fact]
     public void RejectsEveryKnownCategoryWhenNoneIsSelected()
     {
         var selection = new SynchronizationSelection(["HYMO"], []);

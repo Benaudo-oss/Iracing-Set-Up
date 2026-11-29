@@ -15,6 +15,17 @@
             <Color x:Key="SystemAccentColorLight2">#FF36D0FF</Color>
             <Color x:Key="SystemAccentColorLight3">#FF80E3FF</Color>
             <SolidColorBrush x:Key="PaddockAccentBrush" Color="{StaticResource PaddockAccentColor}" />
+            <SolidColorBrush x:Key="PaddockSelectionBoxFillBrush" Color="#FF174355" />
+            <!-- Unchecked checkboxes and collection selection indicators share the logo accent. -->
+            <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="{StaticResource PaddockAccentColor}" />
+            <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPointerOver" Color="{StaticResource PaddockAccentColor}" />
+            <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPressed" Color="{StaticResource PaddockAccentColor}" />
+            <SolidColorBrush x:Key="ListViewItemCheckBoxBorderBrush" Color="{StaticResource PaddockAccentColor}" />
+            <SolidColorBrush x:Key="ListViewItemCheckBoxPointerOverBorderBrush" Color="{StaticResource PaddockAccentColor}" />
+            <SolidColorBrush x:Key="ListViewItemCheckBoxPressedBorderBrush" Color="{StaticResource PaddockAccentColor}" />
+            <SolidColorBrush x:Key="GridViewItemCheckBoxBorderBrush" Color="{StaticResource PaddockAccentColor}" />
+            <SolidColorBrush x:Key="GridViewItemCheckBoxPointerOverBorderBrush" Color="{StaticResource PaddockAccentColor}" />
+            <SolidColorBrush x:Key="GridViewItemCheckBoxPressedBorderBrush" Color="{StaticResource PaddockAccentColor}" />
             <SolidColorBrush x:Key="PaddockBackgroundBrush" Color="#FF10161E" />
             <SolidColorBrush x:Key="PaddockSurfaceBrush" Color="#FF19222C" />
             <SolidColorBrush x:Key="PaddockBorderBrush" Color="#FF364654" />

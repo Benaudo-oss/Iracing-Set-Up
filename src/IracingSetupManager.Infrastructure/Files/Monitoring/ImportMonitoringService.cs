@@ -368,7 +368,7 @@ public sealed class ImportMonitoringService(
             if (raiseProgress)
             {
                 var state = ToState(result.Outcome);
-                Raise(file.FullPath, state, ToMessage(state), 0, 0, automatic, result);
+                Raise(file.FullPath, state, result.Message ?? ToMessage(state), 0, 0, automatic, result);
             }
         }
         if (results.Count > 0) await RememberExaminedFileAsync(file.FullPath, cancellationToken);

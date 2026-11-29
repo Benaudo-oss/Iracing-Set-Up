@@ -46,6 +46,8 @@ public sealed class FileClassificationAndHashTests
     [InlineData("VRS_26S1_Spa_M4GT4_R.sto", "BMW M4 G82 GT4")]
     [InlineData("VRS_26S1_Spa_MustangGT4_R.sto", "Ford Mustang GT4")]
     [InlineData("VRS_26S1_Spa_MGT4_R.sto", "Mercedes-AMG GT4")]
+    [InlineData("VRS_26S1_Spa_MercGT4_R.sto", "Mercedes-AMG GT4")]
+    [InlineData("GO 2653 SCC 718GT4 TheBend R Esport.sto", "Porsche 718 Cayman GT4 Clubsport MR")]
     public void AnalyzerRecognizesCompactGt4Aliases(string fileName, string expectedCar)
     {
         var metadata = new SetupMetadataAnalyzer().Analyze(fileName);

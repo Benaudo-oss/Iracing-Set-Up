@@ -2,6 +2,7 @@
     x:Class="IracingSetupManager.App.Views.LibraryPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:IracingSetupManager.App.Controls"
     Loaded="OnLoaded"
     Unloaded="OnUnloaded">
     <Grid Padding="32" RowSpacing="18">
@@ -49,7 +50,7 @@
 
         <Border Grid.Row="3" Style="{StaticResource PaddockPanelStyle}">
             <Grid>
-                <ListView x:Name="SetupList" HorizontalContentAlignment="Stretch" SelectionMode="Multiple" IsMultiSelectCheckBoxEnabled="True" ContainerContentChanging="OnContainerContentChanging">
+                <controls:PaddockSelectionListView x:Name="SetupList" HorizontalContentAlignment="Stretch" SelectionMode="Multiple" IsMultiSelectCheckBoxEnabled="True" ContainerContentChanging="OnContainerContentChanging">
                     <ListView.ItemsPanel>
                         <ItemsPanelTemplate><ItemsStackPanel ItemsUpdatingScrollMode="KeepScrollOffset" /></ItemsPanelTemplate>
                     </ListView.ItemsPanel>
@@ -80,7 +81,7 @@
                     </ListView.Header>
                     <ListView.ItemTemplate>
                         <DataTemplate>
-                            <Border Padding="20,11" Background="{Binding RowBackground}" BorderBrush="#FF30353C" BorderThickness="0,0,0,1" PointerEntered="OnRowPointerEntered" PointerExited="OnRowPointerExited">
+                            <Border Margin="14,0,0,0" Padding="20,11" Background="{Binding RowBackground}" BorderBrush="#FF30353C" BorderThickness="0,0,0,1" PointerEntered="OnRowPointerEntered" PointerExited="OnRowPointerExited">
                                 <Grid ColumnSpacing="16">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="2*" />
@@ -104,7 +105,7 @@
                             </Border>
                         </DataTemplate>
                     </ListView.ItemTemplate>
-                </ListView>
+                </controls:PaddockSelectionListView>
                 <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
                     <Border Width="66" Height="66" Background="#FF292D33" CornerRadius="33"><FontIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="30" Foreground="#FF7D8792" Glyph="&#xE8F1;" /></Border>
                     <TextBlock HorizontalAlignment="Center" FontSize="18" FontWeight="SemiBold" Text="Aucun setup à afficher" />

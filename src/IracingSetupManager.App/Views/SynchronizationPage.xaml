@@ -2,6 +2,7 @@
     x:Class="IracingSetupManager.App.Views.SynchronizationPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:IracingSetupManager.App.Controls"
     Loaded="OnLoaded"
     Unloaded="OnUnloaded">
     <Page.Resources>
@@ -108,7 +109,7 @@
                         <Button Content="Sélectionner les doublons" Style="{StaticResource GraySecondaryButtonStyle}" Click="OnSelectDuplicates" />
                         <Button Content="Supprimer les doublons sélectionnés" Style="{StaticResource RedDangerButtonStyle}" Click="OnDeleteDuplicates" />
                     </StackPanel>
-                    <ListView x:Name="SynchronizationResultsList" SelectionMode="Multiple" IsMultiSelectCheckBoxEnabled="True" MaxHeight="360" ContainerContentChanging="OnResultContainerContentChanging">
+                    <controls:PaddockSelectionListView x:Name="SynchronizationResultsList" SelectionMode="Multiple" IsMultiSelectCheckBoxEnabled="True" MaxHeight="360" ContainerContentChanging="OnResultContainerContentChanging">
                         <ListView.ItemContainerStyle>
                             <Style TargetType="ListViewItem">
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -120,7 +121,7 @@
                         </ListView.ItemsPanel>
                         <ListView.ItemTemplate>
                             <DataTemplate>
-                                <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                <Expander Margin="14,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                                     <Expander.Header>
                                         <Grid Padding="8,7" ColumnSpacing="14">
                                             <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -140,7 +141,7 @@
                                 </Expander>
                             </DataTemplate>
                         </ListView.ItemTemplate>
-                    </ListView>
+                    </controls:PaddockSelectionListView>
                     <TextBlock x:Name="EmptyResultsText" HorizontalAlignment="Center" Opacity="0.6" Text="Aucun fichier traité pour le moment." />
                 </StackPanel>
             </Border>

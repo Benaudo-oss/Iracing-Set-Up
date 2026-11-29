@@ -72,7 +72,9 @@ public sealed partial class SetupMetadataAnalyzer(
             ["mclaren570sgt4"] = ("McLaren 570S GT4", "GT4"),
             ["mercedesamggt4"] = ("Mercedes-AMG GT4", "GT4"),
             ["MGT4"] = ("Mercedes-AMG GT4", "GT4"),
+            ["MercGT4"] = ("Mercedes-AMG GT4", "GT4"),
             ["porsche718gt4"] = ("Porsche 718 Cayman GT4 Clubsport MR", "GT4"),
+            ["718GT4"] = ("Porsche 718 Cayman GT4 Clubsport MR", "GT4"),
 
             ["bmwm8gte"] = ("BMW M8 GTE", "GTE"),
             ["M8"] = ("BMW M8 GTE", "GTE"),
@@ -475,6 +477,9 @@ public sealed partial class SetupMetadataAnalyzer(
 
         var exact = tokens.Select(token => Cars.GetValueOrDefault(token)).FirstOrDefault(match => match.Car is not null);
         if (exact.Car is not null) return exact;
+
+        if (provider.Equals("Grid & Go", StringComparison.OrdinalIgnoreCase) && tokens.Contains("963", StringComparer.Ordinal))
+            return ("Porsche 963 GTP", "GTP");
 
         var category = SetupCatalog.Categories
             .OrderByDescending(value => value.Length)

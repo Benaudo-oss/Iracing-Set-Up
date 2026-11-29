@@ -5,6 +5,12 @@ utilise le versionnement sémantique.
 
 ## [Non publié]
 
+# 2.9.12.46
+
+- Contour cyan pour les cases décochées et espace entre les cases et les lignes de la Bibliothèque et de la Synchronisation.
+- Reconnaissance de `963` comme Porsche 963 GTP pour Grid & Go, et des alias GT4 `MercGT4` et `718GT4`.
+- Message explicite en synchronisation quand la catégorie du setup n’est pas reconnue.
+
 # 2.9.12.45
 
 - Nouvelle option de copie des fichiers de télémétrie `.blap`, `.olap` et `.ibt` depuis les dossiers surveillés actifs, en mode manuel ou automatique.

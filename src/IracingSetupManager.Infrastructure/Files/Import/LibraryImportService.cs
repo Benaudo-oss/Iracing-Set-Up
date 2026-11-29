@@ -141,7 +141,9 @@ public sealed class LibraryImportService(
         if (metadataFilter is not null && !metadataFilter(metadata))
         {
             return new SetupImportResult(originalSourcePath ?? setupPath, SetupImportOutcome.Filtered,
-                Week: metadata.Week, WeekKind: metadata.EffectiveWeekKind);
+                Week: metadata.Week, WeekKind: metadata.EffectiveWeekKind,
+                Message: string.IsNullOrWhiteSpace(metadata.Category) || metadata.Category == "À identifier"
+                    ? "Catégorie non reconnue." : null);
         }
 
         var sha256 = await sha256Calculator.CalculateAsync(setupPath, cancellationToken);
