@@ -3,6 +3,7 @@ using IracingSetupManager.Core.Setups;
 using IracingSetupManager.Infrastructure.Database;
 using IracingSetupManager.Infrastructure.Files;
 using IracingSetupManager.Infrastructure.Files.Import;
+using IracingSetupManager.Infrastructure.Files.Monitoring;
 using Xunit;
 
 namespace IracingSetupManager.Core.Tests;
@@ -286,17 +287,61 @@ public sealed class LocalLibraryTests
     }
 
     [Fact]
-    public async Task RejectsZipWithDuplicateDestinationNamesBeforeWriting()
+    public async Task RejectsZipWithConflictingDuplicateDestinationNamesBeforeWriting()
     {
         await using var environment = await LibraryTestEnvironment.CreateAsync();
         var zipPath = Path.Combine(environment.SourcePath, "duplicates.zip");
         using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
         {
-            archive.CreateEntry("same.sto");
-            archive.CreateEntry("same.sto");
+            WriteZipEntry(archive, "same.sto", "setup 1");
+            WriteZipEntry(archive, "same.sto", "setup 2");
         }
         await Assert.ThrowsAsync<InvalidDataException>(() => environment.Service.ImportAsync(zipPath, environment.ArchivePath, SetupSourceKind.DownloadsFolder));
         Assert.True(File.Exists(zipPath));
+        Assert.Empty(Directory.EnumerateFiles(environment.ArchivePath, "*.sto", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task ImportsIdenticalEntriesOnceAndContinuesToTheNextZip()
+    {
+        await using var environment = await LibraryTestEnvironment.CreateAsync();
+        var zipPath = Path.Combine(environment.SourcePath, "pack.zip");
+        using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            using (var first = new ZipArchive(archive.CreateEntry("Porsche.zip").Open(), ZipArchiveMode.Create))
+            {
+                WriteZipEntry(first, "P1Doks_PorscheGTP_Monza_IMSA_E_26S4W12.sto", "identical setup");
+                WriteZipEntry(first, "P1Doks_PorscheGTP_Monza_IMSA_E_26S4W12.sto", "identical setup");
+            }
+            using var second = new ZipArchive(archive.CreateEntry("BMW.zip").Open(), ZipArchiveMode.Create);
+            WriteZipEntry(second, "VRS_M4GT3_R.sto", "another setup");
+        }
+        var results = await environment.Service.ImportAsync(zipPath, environment.ArchivePath, SetupSourceKind.DownloadsFolder);
+        Assert.Equal(2, results.Count);
+        Assert.All(results, result => Assert.Equal(SetupImportOutcome.Imported, result.Outcome));
+        Assert.Equal(2, Directory.EnumerateFiles(environment.ArchivePath, "*.sto", SearchOption.AllDirectories).Count());
+        Assert.True(File.Exists(zipPath));
+    }
+
+    [Fact]
+    public async Task IdenticalEntriesStillCountTowardsTheZipEntryLimit()
+    {
+        await using var environment = await LibraryTestEnvironment.CreateAsync();
+        var zipPath = Path.Combine(environment.SourcePath, "limit.zip");
+        using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            WriteZipEntry(archive, "same.sto", "same setup");
+            WriteZipEntry(archive, "same.sto", "same setup");
+        }
+        await Assert.ThrowsAsync<InvalidDataException>(() => new SecureZipExtractor(maximumEntries: 1)
+            .ExtractAsync(zipPath, environment.ArchivePath));
+        Assert.Empty(Directory.EnumerateFiles(environment.ArchivePath));
+    }
+
+    private static void WriteZipEntry(ZipArchive archive, string name, string content)
+    {
+        using var writer = new StreamWriter(archive.CreateEntry(name).Open());
+        writer.Write(content);
     }
 
     [Theory]
@@ -332,6 +377,48 @@ public sealed class LocalLibraryTests
         Assert.Equal(includeSecondLevelSetup ? 1 : 0,
             Directory.EnumerateFiles(environment.ArchivePath, "*.sto", SearchOption.AllDirectories).Count());
         Assert.True(File.Exists(outerPath));
+    }
+
+    [Fact]
+    public async Task NestedP1DoksPackCompletesMissingMetadataAndReportsMixedResults()
+    {
+        await using var environment = await LibraryTestEnvironment.CreateAsync();
+        var path = Path.Combine(environment.SourcePath, "p1doks-26S4W12-IMSA-Monza.zip");
+        const string innerName = "p1doks-IMSA-2026-Aston Martin GT3-Season_4-Week_11-Monza.zip";
+        using (var outer = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            WriteZipEntry(outer, "P1Doks_M4GT3_R.sto", "outer setup");
+            using var inner = new ZipArchive(outer.CreateEntry(innerName).Open(), ZipArchiveMode.Create);
+            WriteZipEntry(inner, "P1Doks_Monza_R.sto", "aston without metadata");
+            WriteZipEntry(inner, "P1Doks_M4GT3_Monza_Q_26S4W13.sto", "explicit bmw and week");
+            WriteZipEntry(inner, "P1Doks_718GT4_Monza_R.sto", "filtered gt4");
+        }
+
+        var results = await environment.Service.ImportAsync(path, environment.ArchivePath,
+            SetupSourceKind.DownloadsFolder, metadataFilter: metadata => metadata.Category == "GT3");
+        var report = Assert.IsType<SynchronizationArchiveReport>(SynchronizationArchiveReport.From(results));
+        Assert.Equal(SynchronizationFileState.ArchiveProcessed, report.State);
+        Assert.Equal(3, report.Imported);
+        Assert.Equal(0, report.Duplicates);
+        Assert.Equal(1, report.Filtered);
+        Assert.Equal(new[] { "Week 11", "Week 12", "Week 13" }, report.Weeks.Order());
+        var filtered = Assert.Single(report.FilteredEntries);
+        Assert.Contains(Path.Combine(innerName, "P1Doks_718GT4_Monza_R.sto"), filtered);
+        Assert.Contains("catégorie : GT4", filtered);
+
+        var setups = await new SetupQueryService(environment.Factory).GetAllAsync();
+        Assert.Contains(setups, setup => setup.Car == "Aston Martin Vantage GT3 EVO" && setup.Week == 11);
+        Assert.Contains(setups, setup => setup.Car == "BMW M4 GT3" && setup.Week == 13);
+        Assert.Contains(setups, setup => setup.Car == "BMW M4 GT3" && setup.Week == 12);
+
+        var reimport = await environment.Service.ImportAsync(path, environment.ArchivePath,
+            SetupSourceKind.DownloadsFolder, metadataFilter: metadata => metadata.Category == "GT3");
+        var secondReport = Assert.IsType<SynchronizationArchiveReport>(SynchronizationArchiveReport.From(reimport));
+        Assert.Equal(SynchronizationFileState.ArchiveProcessed, secondReport.State);
+        Assert.Equal(3, secondReport.Duplicates);
+        Assert.Equal(1, secondReport.Filtered);
+        Assert.Equal(SynchronizationFileState.Duplicate,
+            SynchronizationArchiveReport.From(reimport.Where(item => item.Outcome == SetupImportOutcome.Duplicate).ToArray())?.State);
     }
 
     [Fact]

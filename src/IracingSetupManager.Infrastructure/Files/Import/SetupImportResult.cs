@@ -17,7 +17,8 @@ public sealed record SetupImportResult(
     IracingSetupManager.Core.Setups.SetupWeekKind WeekKind = IracingSetupManager.Core.Setups.SetupWeekKind.Unknown,
     bool SourceFullyDuplicate = false,
     string? Message = null,
-    bool NeedsTelemetryCar = false)
+    bool NeedsTelemetryCar = false,
+    string? ArchiveEntryName = null)
 {
     public string WeekDisplay => IracingSetupManager.Core.Setups.SetupWeekPresentation.Display(Week, WeekKind);
 }

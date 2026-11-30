@@ -5,6 +5,14 @@ utilise le versionnement sémantique.
 
 ## [Non publié]
 
+# 2.9.12.48
+
+- Import ZIP : les entrées visant le même fichier sont traitées une seule fois si leur contenu est identique. Un contenu différent déclenche toujours une erreur.
+- Synchronisation : bilan par archive, avec le nom et le motif des setups filtrés.
+- Reconnaissance de la Week dans les formats compacts comme `26S4W12`. Le nom de la sous-archive peut compléter la voiture et la Week manquantes.
+- Nouveaux alias voitures : `AMGT3`, `MercedesGT3`, `CorvetteGT3` et `499P`.
+- Reconnaissance de `Portland` (Portland International Raceway) et `BendGT` (The Bend, GT Circuit).
+
 # 2.9.12.47
 
 - Nouveaux alias GT3 : `NSXGT3`, `AMRGT3`, `VantageGT3`, `R8GT3`, `R8EVOII`, `296GT3`, `MustangGT3`, `LGT3`, `HuracanGT3`, `LamboGT3`, `AMGGT3`, `MercGT3`, `992GT3`, `992R` et `720GT3`.

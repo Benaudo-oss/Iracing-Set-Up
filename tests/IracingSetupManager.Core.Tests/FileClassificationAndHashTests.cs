@@ -62,6 +62,7 @@ public sealed class FileClassificationAndHashTests
     [Theory]
     [InlineData("VRS_26S1_Spa_AMGGT3_R.sto", "Mercedes-AMG GT3 2020", "mercedesamgevogt3")]
     [InlineData("VRS_26S1_Spa_MercGT3_R.sto", "Mercedes-AMG GT3 2020", "mercedesamgevogt3")]
+    [InlineData("VRS_26S1_Spa_MercedesGT3_R.sto", "Mercedes-AMG GT3 2020", "mercedesamgevogt3")]
     [InlineData("26S1-W02-GnG-Spa-amggt3-R.sto", "Mercedes-AMG GT3 2020", "mercedesamgevogt3")]
     [InlineData("VRS_26S1_Spa_mercedesamggt3_R.sto", "Mercedes-AMG GT3", "mercedesamggt3")]
     public void AnalyzerDistinguishesMercedesGt3Generations(string fileName, string expectedCar, string expectedFolder)
@@ -76,6 +77,7 @@ public sealed class FileClassificationAndHashTests
     [Theory]
     [InlineData("NSXGT3", "Acura NSX GT3 EVO 22", "GT3", "acuransxevo22gt3")]
     [InlineData("AMRGT3", "Aston Martin Vantage GT3 EVO", "GT3", "amvantageevogt3")]
+    [InlineData("AMGT3", "Aston Martin Vantage GT3 EVO", "GT3", "amvantageevogt3")]
     [InlineData("VantageGT3", "Aston Martin Vantage GT3 EVO", "GT3", "amvantageevogt3")]
     [InlineData("VantageGT4", "Aston Martin Vantage GT4", "GT4", "amvantagegt4")]
     [InlineData("AMRGT4", "Aston Martin Vantage GT4", "GT4", "amvantagegt4")]
@@ -88,6 +90,7 @@ public sealed class FileClassificationAndHashTests
     [InlineData("M8GTE", "BMW M8 GTE", "GTE", "bmwm8gte")]
     [InlineData("C8GTE", "Chevrolet Corvette C8.R GTE", "GTE", "c8rvettegte")]
     [InlineData("499GTP", "Ferrari 499P", "GTP", "ferrari499p")]
+    [InlineData("499P", "Ferrari 499P", "GTP", "ferrari499p")]
     [InlineData("audir8gt3", "Audi R8 LMS GT3", "GT3", "audir8gt3")]
     [InlineData("LGT3", "Lamborghini Huracán GT3 EVO", "GT3", "lamborghinievogt3")]
     [InlineData("570SGT4", "McLaren 570S GT4", "GT4", "mclaren570sgt4")]
@@ -97,6 +100,7 @@ public sealed class FileClassificationAndHashTests
     [InlineData("ferrari488gt3", "Ferrari 488 GT3", "GT3", "ferrari488gt3")]
     [InlineData("CorvetteGTE", "Chevrolet Corvette C8.R GTE", "GTE", "c8rvettegte")]
     [InlineData("corvettez06gt3", "Chevrolet Corvette Z06 GT3.R", "GT3", "chevyvettez06rgt3")]
+    [InlineData("CorvetteGT3", "Chevrolet Corvette Z06 GT3.R", "GT3", "chevyvettez06rgt3")]
     [InlineData("720GT3", "McLaren 720S GT3 EVO", "GT3", "mclaren720sgt3")]
     [InlineData("720SGT3", "McLaren 720S GT3 EVO", "GT3", "mclaren720sgt3")]
     public void AnalyzerRecognizesCompactCarAliases(string alias, string expectedCar, string category, string folder)
@@ -594,6 +598,28 @@ public sealed class FileClassificationAndHashTests
 
         Assert.Equal("Shell V-Power Motorsport Park at The Bend", metadata.Track);
         Assert.Null(metadata.TrackConfiguration);
+    }
+
+    [Theory]
+    [InlineData("VRS_26S4_M4GT3_Portland_R.sto")]
+    [InlineData("GO-26S4-718GT4-portland-Q.sto")]
+    [InlineData("VRS_26S4_M4GT3_Portland International Raceway_R.sto")]
+    public void MetadataAnalyzerRecognizesPortlandWithoutAssumingAConfiguration(string fileName)
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze(fileName);
+        Assert.Equal("Portland International Raceway", metadata.Track);
+        Assert.Null(metadata.TrackConfiguration);
+        Assert.Contains("Portland International Raceway", SetupMetadataAnalyzer.KnownTrackNames);
+    }
+
+    [Theory]
+    [InlineData("VRS_26S4_M4GT3_BendGT_R.sto")]
+    [InlineData("GO-26S4-718GT4-bendgt-Q.sto")]
+    public void MetadataAnalyzerRecognizesBendGtAsTheGtCircuit(string fileName)
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze(fileName);
+        Assert.Equal("Shell V-Power Motorsport Park at The Bend", metadata.Track);
+        Assert.Equal("GT Circuit", metadata.TrackConfiguration);
     }
 
     [Theory]

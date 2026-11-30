@@ -261,9 +261,11 @@ public sealed partial class SynchronizationPage : Page
 
     private void UpdateLiveCounters(int completed, int total)
     {
-        var imported = allResultRows.Values.Count(item => item.StateCode == SynchronizationFileState.Imported);
-        var duplicates = allResultRows.Values.Count(item => item.StateCode == SynchronizationFileState.Duplicate);
-        var ignored = allResultRows.Values.Count(item => item.StateCode is SynchronizationFileState.Filtered or SynchronizationFileState.Unsupported);
+        var imported = allResultRows.Values.Sum(item => item.Archive?.Imported ?? (item.StateCode == SynchronizationFileState.Imported ? 1 : 0));
+        var duplicates = allResultRows.Values.Sum(item => item.Archive?.Duplicates ?? (item.StateCode == SynchronizationFileState.Duplicate ? 1 : 0));
+        var ignored = allResultRows.Values.Sum(item => item.Archive is { } archive
+            ? archive.Filtered + archive.Unsupported
+            : item.StateCode is SynchronizationFileState.Filtered or SynchronizationFileState.Unsupported ? 1 : 0);
         var errors = allResultRows.Values.Count(item => item.StateCode == SynchronizationFileState.Error);
         ProgressCountersText.Text = $"{completed}/{total} analysés · {imported} importés · {duplicates} doublons · {ignored} ignorés · {errors} erreurs";
     }
@@ -293,7 +295,8 @@ public sealed partial class SynchronizationPage : Page
 
     private bool MatchesWeek(SynchronizationResultRow row) =>
         WeekFilter.SelectedItem is not string selected || selected == "Week" ||
-        row.WeekDisplay.Equals(selected, StringComparison.OrdinalIgnoreCase);
+        (row.Archive?.Weeks.Contains(selected, StringComparer.OrdinalIgnoreCase)
+            ?? row.WeekDisplay.Equals(selected, StringComparison.OrdinalIgnoreCase));
 
     private void RebuildVisibleResults()
     {
@@ -412,9 +415,12 @@ public sealed partial class SynchronizationPage : Page
         string State,
         string Message,
         bool SourceFullyDuplicate,
-        bool NeedsTelemetryCar)
+        bool NeedsTelemetryCar,
+        SynchronizationArchiveReport? Archive)
     {
         public Visibility TelemetryCompletionVisibility => NeedsTelemetryCar ? Visibility.Visible : Visibility.Collapsed;
+        public IReadOnlyList<string> FilteredEntries => Archive?.FilteredEntries ?? [];
+        public Visibility FilteredEntriesVisibility => FilteredEntries.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         public SolidColorBrush StateBackground => LibraryPage.Brush(StateCode switch
         {
@@ -446,7 +452,7 @@ public sealed partial class SynchronizationPage : Page
         public static SynchronizationResultRow From(SynchronizationProgress progress) => new(
             progress.FilePath,
             Path.GetFileName(progress.FilePath),
-            progress.Result?.WeekDisplay ?? "—",
+            progress.Archive is { Weeks.Count: > 1 } ? "Weeks multiples" : progress.Result?.WeekDisplay ?? "—",
             progress.Result?.WeekKind ?? SetupWeekKind.Unknown,
             progress.State,
             progress.State switch
@@ -459,10 +465,12 @@ public sealed partial class SynchronizationPage : Page
                     ? "À compléter" : "Ignoré",
                 SynchronizationFileState.Unsupported => "Ignoré",
                 SynchronizationFileState.Error => "Erreur",
+                SynchronizationFileState.ArchiveProcessed => "Traité",
                 _ => "Interrompu"
             },
             progress.Message,
             progress.Result?.SourceFullyDuplicate == true,
-            progress.Result?.NeedsTelemetryCar == true);
+            progress.Result?.NeedsTelemetryCar == true,
+            progress.Archive);
     }
 }

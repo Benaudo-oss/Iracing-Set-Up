@@ -133,10 +133,12 @@ public static class SetupCatalog
             ["adelaide"] = "Adelaide Street Circuit",
             ["adelaidestreetcircuit"] = "Adelaide Street Circuit",
             ["thebend"] = "Shell V-Power Motorsport Park at The Bend",
+            ["bendgt"] = "Shell V-Power Motorsport Park at The Bend",
             ["shellvpowermotorsportparkatthebend"] = "Shell V-Power Motorsport Park at The Bend",
             ["shellvpowermotorsportsparkatthebend"] = "Shell V-Power Motorsport Park at The Bend",
             ["canadiantiremotorsportpark"] = "Canadian Tire Motorsport Park",
-            ["canadian"] = "Canadian Tire Motorsport Park"
+            ["canadian"] = "Canadian Tire Motorsport Park",
+            ["portland"] = "Portland International Raceway"
         };
 
     public static IReadOnlyList<ProviderDefinition> Providers { get; } =

@@ -133,8 +133,8 @@ public sealed class ImportMonitoringService(
                         else if (state == SynchronizationFileState.Duplicate) duplicates++;
                         else if (state == SynchronizationFileState.Filtered) filtered++;
                         else unsupported++;
-                        Raise(file.FullPath, state, result.Message ?? ToMessage(state), completed + 1, files.Count, false, result);
                     }
+                    ReportFileResults(file.FullPath, results, completed + 1, files.Count, automatic: false);
                 }
                 catch (OperationCanceledException) when (linked.IsCancellationRequested) { throw; }
                 catch (Exception exception)
@@ -358,21 +358,31 @@ public sealed class ImportMonitoringService(
             return [result];
         }
         var selection = await selectionSettings.GetAsync(cancellationToken);
-        var results = await importService.ImportAsync(file.FullPath, archivePath, sourceKind, defaults, cancellationToken,
+        var importedResults = await importService.ImportAsync(file.FullPath, archivePath, sourceKind, defaults, cancellationToken,
             metadata => SynchronizationImportPolicy.Allows(selection, metadata));
-        var sourceFullyDuplicate = results.Count > 0 && results.All(item => item.Outcome == SetupImportOutcome.Duplicate);
-        foreach (var originalResult in results)
-        {
-            var result = originalResult with { SourceFullyDuplicate = sourceFullyDuplicate };
-            NotifyImportCompleted(result);
-            if (raiseProgress)
-            {
-                var state = ToState(result.Outcome);
-                Raise(file.FullPath, state, result.Message ?? ToMessage(state), 0, 0, automatic, result);
-            }
-        }
+        var sourceFullyDuplicate = importedResults.Count > 0 && importedResults.All(item => item.Outcome == SetupImportOutcome.Duplicate);
+        var results = sourceFullyDuplicate
+            ? importedResults.Select(item => item with { SourceFullyDuplicate = true }).ToArray()
+            : importedResults;
+        foreach (var result in results) NotifyImportCompleted(result);
+        if (raiseProgress) ReportFileResults(file.FullPath, results, 0, 0, automatic);
         if (results.Count > 0) await RememberExaminedFileAsync(file.FullPath, cancellationToken);
         return results;
+    }
+
+    private void ReportFileResults(string path, IReadOnlyList<SetupImportResult> results, int completed, int total, bool automatic)
+    {
+        if (SynchronizationArchiveReport.From(results) is { } archive)
+        {
+            Raise(path, archive.State, archive.Summary, completed, total, automatic, results[0], archive: archive);
+            return;
+        }
+
+        foreach (var result in results)
+        {
+            var state = ToState(result.Outcome);
+            Raise(path, state, result.Message ?? ToMessage(state), completed, total, automatic, result);
+        }
     }
 
     private async Task RunPeriodicScanAsync(CancellationToken cancellationToken)
@@ -627,10 +637,11 @@ public sealed class ImportMonitoringService(
         int total,
         bool automatic,
         SetupImportResult? result = null,
-        bool rowOnly = false)
+        bool rowOnly = false,
+        SynchronizationArchiveReport? archive = null)
     {
         if (ProgressChanged is null) return;
-        var progress = new SynchronizationProgress(path, state, message, completed, total, automatic, result, rowOnly);
+        var progress = new SynchronizationProgress(path, state, message, completed, total, automatic, result, rowOnly, archive);
         foreach (EventHandler<SynchronizationProgress> handler in ProgressChanged.GetInvocationList())
         {
             try { handler(this, progress); }

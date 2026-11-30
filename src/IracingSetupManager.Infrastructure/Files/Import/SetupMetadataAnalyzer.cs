@@ -39,6 +39,7 @@ public sealed partial class SetupMetadataAnalyzer(
             ["NSXGT3"] = ("Acura NSX GT3 EVO 22", "GT3"),
             ["NSX"] = ("Acura NSX GT3 EVO 22", "GT3"),
             ["amvantageevogt3"] = ("Aston Martin Vantage GT3 EVO", "GT3"),
+            ["AMGT3"] = ("Aston Martin Vantage GT3 EVO", "GT3"),
             ["AMRGT3"] = ("Aston Martin Vantage GT3 EVO", "GT3"),
             ["VantageGT3"] = ("Aston Martin Vantage GT3 EVO", "GT3"),
             ["audir8gt3"] = ("Audi R8 LMS GT3", "GT3"),
@@ -49,6 +50,7 @@ public sealed partial class SetupMetadataAnalyzer(
             ["bmwz4gt3"] = ("BMW Z4 GT3", "GT3"),
             ["chevyvettez06rgt3"] = ("Chevrolet Corvette Z06 GT3.R", "GT3"),
             ["corvettez06gt3"] = ("Chevrolet Corvette Z06 GT3.R", "GT3"),
+            ["CorvetteGT3"] = ("Chevrolet Corvette Z06 GT3.R", "GT3"),
             ["corvettez06rgt3"] = ("Chevrolet Corvette Z06 GT3.R", "GT3"),
             ["z06gt3"] = ("Chevrolet Corvette Z06 GT3.R", "GT3"),
             ["z06rgt3"] = ("Chevrolet Corvette Z06 GT3.R", "GT3"),
@@ -69,6 +71,7 @@ public sealed partial class SetupMetadataAnalyzer(
             ["mercedesamggt3"] = ("Mercedes-AMG GT3", "GT3"),
             ["AMGGT3"] = ("Mercedes-AMG GT3 2020", "GT3"),
             ["MercGT3"] = ("Mercedes-AMG GT3 2020", "GT3"),
+            ["MercedesGT3"] = ("Mercedes-AMG GT3 2020", "GT3"),
             ["porsche911rgt3"] = ("Porsche 911 GT3 R", "GT3"),
             ["porsche992rgt3"] = ("Porsche 911 GT3 R (992)", "GT3"),
             ["992GT3"] = ("Porsche 911 GT3 R (992)", "GT3"),
@@ -136,6 +139,7 @@ public sealed partial class SetupMetadataAnalyzer(
             ["Caddy"] = ("Cadillac V-Series.R GTP", "GTP"),
             ["ferrari499p"] = ("Ferrari 499P", "GTP"),
             ["499GTP"] = ("Ferrari 499P", "GTP"),
+            ["499P"] = ("Ferrari 499P", "GTP"),
             ["nissangtpzxt"] = ("Nissan GTP ZX-T", "GTP"),
             ["porsche963gtp"] = ("Porsche 963 GTP", "GTP"),
             ["963GTP"] = ("Porsche 963 GTP", "GTP"),
@@ -324,7 +328,8 @@ public sealed partial class SetupMetadataAnalyzer(
             ["StPete"] = "Saint-Pétersbourg",
             ["Adelaide"] = "Adelaide",
             ["TheBend"] = "The Bend",
-            ["Mosport"] = "Canadian Tire Motorsport Park"
+            ["Mosport"] = "Canadian Tire Motorsport Park",
+            ["PortlandInternationalRaceway"] = "Portland International Raceway"
         };
 
     // These aliases are deliberately excluded from embedded and fuzzy matching.
@@ -333,7 +338,9 @@ public sealed partial class SetupMetadataAnalyzer(
         {
             ["RATL"] = "Road Atlanta",
             ["RAMER"] = "Road America",
-            ["Canadian"] = "Canadian Tire Motorsport Park"
+            ["BendGT"] = "The Bend",
+            ["Canadian"] = "Canadian Tire Motorsport Park",
+            ["Portland"] = "Portland International Raceway"
         };
 
     public static IReadOnlyList<string> KnownTrackNames { get; } = Tracks.Values
@@ -342,7 +349,7 @@ public sealed partial class SetupMetadataAnalyzer(
         .Order(StringComparer.CurrentCultureIgnoreCase)
         .ToArray();
 
-    public SetupMetadata Analyze(string filePath, SetupMetadata? defaults = null)
+    public SetupMetadata Analyze(string filePath, SetupMetadata? defaults = null, SetupMetadata? archiveContext = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         var tokens = Tokenize(filePath);
@@ -355,9 +362,13 @@ public sealed partial class SetupMetadataAnalyzer(
         var carMatch = learnedCarDefinition is null
             ? FindCar(filePath, tokens, provider)
             : (Car: learnedCarDefinition.DisplayName, Category: learnedCarDefinition.Category);
-        var category = carMatch.Category ?? FindCategory(filePath, tokens) ?? defaults?.Category ?? Unknown;
+        var detectedCategory = carMatch.Category ?? FindCategory(filePath, tokens);
+        var category = detectedCategory ?? EmptyAsNull(archiveContext?.Category) ?? defaults?.Category ?? Unknown;
+        var archiveCar = category.Equals(archiveContext?.Category, StringComparison.OrdinalIgnoreCase)
+            ? EmptyAsNull(archiveContext?.Car) : null;
         var setupType = FindSetupType(tokens) ?? defaults?.SetupType ?? Unknown;
         var car = carMatch.Car
+            ?? archiveCar
             ?? EmptyAsNull(defaults?.Car)
             ?? InferOnlyCarForCategory(category)
             ?? Unknown;
@@ -375,8 +386,9 @@ public sealed partial class SetupMetadataAnalyzer(
                 ? $"{NormalizeYear(seasonMatch.Groups["year"].Value)} S{seasonMatch.Groups["season"].Value}"
                 : defaults?.Season);
         var detectedWeek = FindTrackTitanWeek(trackTitanFolders) ?? FindWeek(filePath);
-        var week = detectedWeek?.Number ?? defaults?.Week;
-        var weekKind = detectedWeek?.Kind ?? defaults?.EffectiveWeekKind ?? SetupWeekKind.Unknown;
+        var weekFallback = archiveContext is { EffectiveWeekKind: not SetupWeekKind.Unknown } ? archiveContext : defaults;
+        var week = detectedWeek is { } knownWeek ? knownWeek.Number : weekFallback?.Week;
+        var weekKind = detectedWeek?.Kind ?? weekFallback?.EffectiveWeekKind ?? SetupWeekKind.Unknown;
 
         var trackConfiguration = FindTrackTitanConfiguration(trackTitanFolders, track)
             ?? FindTrackConfiguration(filePath, tokens, track)
@@ -648,6 +660,10 @@ public sealed partial class SetupMetadataAnalyzer(
         IReadOnlyList<string> tokens,
         string track)
     {
+        if (tokens.Contains("BendGT", StringComparer.OrdinalIgnoreCase) &&
+            track.Equals(SetupCatalog.CanonicalizeTrack("The Bend"), StringComparison.OrdinalIgnoreCase))
+            return "GT Circuit";
+
         if (!track.Equals("Donington Park Racing Circuit", StringComparison.OrdinalIgnoreCase)) return null;
 
         var normalizedName = NormalizeAlias(Path.GetFileNameWithoutExtension(filePath));
@@ -757,7 +773,7 @@ public sealed partial class SetupMetadataAnalyzer(
     [GeneratedRegex(@"^V(?<version>\d+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex VersionRegex();
 
-    [GeneratedRegex(@"(?:^|[\\/_\- ])(?:Week[ _\-]*|W)0?(?<week>[1-9]|1[0-3])(?:[\\/_\- .]|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:^|[\\/_\- ])(?:Week[ _\-]*|(?:(?:20)?\d{2}S[1-9]\d*)?W)0?(?<week>[1-9]|1[0-3])(?:[\\/_\- .]|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WeekRegex();
 
     [GeneratedRegex(@"^(?:Week[ _\-]*|W)0?(?<week>[1-9]|1[0-3])$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

@@ -59,18 +59,23 @@ public sealed class LibraryImportService(
                 : await zipExtractor.ExtractAsync(sourcePath, temporaryRoot, cancellationToken, includeNestedArchives: true);
             var results = new List<SetupImportResult>();
             var totalExtractedBytes = extractedFiles.Sum(path => new FileInfo(path).Length);
+            var outerMetadata = metadataAnalyzer.Analyze(Path.GetFileName(sourcePath));
+            // The outer bundle can hold several categories and cars: only its week can be shared.
+            var outerContext = outerMetadata with { Car = "À identifier", Category = "À identifier" };
 
             foreach (var extractedFile in extractedFiles.Where(path =>
                          Path.GetExtension(path).Equals(".sto", StringComparison.OrdinalIgnoreCase)))
             {
-                results.Add(await ImportSetupAsync(
+                var result = await ImportSetupAsync(
                     extractedFile,
                     archiveRoot,
                     sourceKind,
                     metadataDefaults,
                     cancellationToken,
                     originalSourcePath: sourcePath,
-                    metadataFilter: metadataFilter));
+                    metadataFilter: metadataFilter,
+                    archiveContext: outerContext);
+                results.Add(result with { ArchiveEntryName = Path.GetRelativePath(temporaryRoot, extractedFile) });
             }
 
             // Only the outer archive can yield more archives. Inner extraction yields .sto files only.
@@ -86,9 +91,18 @@ public sealed class LibraryImportService(
                     totalExtractedBytes += setups.Sum(path => new FileInfo(path).Length);
                     if (results.Count + setups.Count > 10_000 || totalExtractedBytes > 2L * 1024 * 1024 * 1024)
                         throw new InvalidDataException("Les archives imbriquées dépassent les limites d’import.");
+                    var innerContext = metadataAnalyzer.Analyze(Path.GetFileName(nested), outerContext);
                     foreach (var setup in setups)
-                        results.Add(await ImportSetupAsync(setup, archiveRoot, sourceKind, metadataDefaults,
-                            cancellationToken, originalSourcePath: sourcePath, metadataFilter: metadataFilter));
+                    {
+                        var result = await ImportSetupAsync(setup, archiveRoot, sourceKind, metadataDefaults,
+                            cancellationToken, originalSourcePath: sourcePath, metadataFilter: metadataFilter,
+                            archiveContext: innerContext);
+                        results.Add(result with
+                        {
+                            ArchiveEntryName = Path.Combine(Path.GetRelativePath(temporaryRoot, nested),
+                                Path.GetRelativePath(nestedRoot, setup))
+                        });
+                    }
                 }
                 finally { TryDeleteTemporaryDirectory(nestedRoot); }
             }
@@ -135,15 +149,17 @@ public sealed class LibraryImportService(
         SetupMetadata? metadataDefaults,
         CancellationToken cancellationToken,
         string? originalSourcePath = null,
-        Func<SetupMetadata, bool>? metadataFilter = null)
+        Func<SetupMetadata, bool>? metadataFilter = null,
+        SetupMetadata? archiveContext = null)
     {
-        var metadata = metadataAnalyzer.Analyze(setupPath, metadataDefaults);
+        var metadata = metadataAnalyzer.Analyze(setupPath, metadataDefaults, archiveContext);
         if (metadataFilter is not null && !metadataFilter(metadata))
         {
             return new SetupImportResult(originalSourcePath ?? setupPath, SetupImportOutcome.Filtered,
                 Week: metadata.Week, WeekKind: metadata.EffectiveWeekKind,
                 Message: string.IsNullOrWhiteSpace(metadata.Category) || metadata.Category == "À identifier"
-                    ? "Catégorie non reconnue." : null);
+                    ? "Catégorie non reconnue."
+                    : $"Ignoré par les filtres (fournisseur : {metadata.Provider}, catégorie : {metadata.Category}).");
         }
 
         var sha256 = await sha256Calculator.CalculateAsync(setupPath, cancellationToken);
@@ -157,7 +173,7 @@ public sealed class LibraryImportService(
                     setupPath,
                     archiveRoot,
                     sourceKind,
-                    metadataDefaults,
+                    metadata,
                     cancellationToken,
                     originalSourcePath);
             }
@@ -167,8 +183,10 @@ public sealed class LibraryImportService(
                 SetupImportOutcome.Duplicate,
                 existing.ArchivePath,
                 sha256,
-                existing.Week,
-                existing.WeekKind);
+                SetupWeekPresentation.EffectiveKind(existing.Week, existing.WeekKind) == SetupWeekKind.Unknown
+                    ? metadata.Week : existing.Week,
+                SetupWeekPresentation.EffectiveKind(existing.Week, existing.WeekKind) == SetupWeekKind.Unknown
+                    ? metadata.EffectiveWeekKind : existing.WeekKind);
         }
 
         var destinationDirectory = archivePathBuilder.BuildDirectory(archiveRoot, metadata);
@@ -219,11 +237,10 @@ public sealed class LibraryImportService(
         string setupPath,
         string archiveRoot,
         SetupSourceKind sourceKind,
-        SetupMetadata? metadataDefaults,
+        SetupMetadata metadata,
         CancellationToken cancellationToken,
         string? originalSourcePath)
     {
-        var metadata = metadataAnalyzer.Analyze(setupPath, metadataDefaults);
         var destinationDirectory = archivePathBuilder.BuildDirectory(archiveRoot, metadata);
         var archivePath = await archiveFileManager.CopyWithoutOverwriteAsync(
             setupPath,
