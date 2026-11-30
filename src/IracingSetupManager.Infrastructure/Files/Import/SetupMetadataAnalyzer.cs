@@ -36,10 +36,15 @@ public sealed partial class SetupMetadataAnalyzer(
         new Dictionary<string, (string, string)>(StringComparer.OrdinalIgnoreCase)
         {
             ["acuransxevo22gt3"] = ("Acura NSX GT3 EVO 22", "GT3"),
+            ["NSXGT3"] = ("Acura NSX GT3 EVO 22", "GT3"),
             ["NSX"] = ("Acura NSX GT3 EVO 22", "GT3"),
             ["amvantageevogt3"] = ("Aston Martin Vantage GT3 EVO", "GT3"),
+            ["AMRGT3"] = ("Aston Martin Vantage GT3 EVO", "GT3"),
+            ["VantageGT3"] = ("Aston Martin Vantage GT3 EVO", "GT3"),
             ["audir8gt3"] = ("Audi R8 LMS GT3", "GT3"),
             ["audir8lmsevo2gt3"] = ("Audi R8 LMS EVO II GT3", "GT3"),
+            ["R8GT3"] = ("Audi R8 LMS EVO II GT3", "GT3"),
+            ["R8EVOII"] = ("Audi R8 LMS EVO II GT3", "GT3"),
             ["bmwm4gt3"] = ("BMW M4 GT3", "GT3"),
             ["bmwz4gt3"] = ("BMW Z4 GT3", "GT3"),
             ["chevyvettez06rgt3"] = ("Chevrolet Corvette Z06 GT3.R", "GT3"),
@@ -48,21 +53,32 @@ public sealed partial class SetupMetadataAnalyzer(
             ["z06gt3"] = ("Chevrolet Corvette Z06 GT3.R", "GT3"),
             ["z06rgt3"] = ("Chevrolet Corvette Z06 GT3.R", "GT3"),
             ["ferrari296gt3"] = ("Ferrari 296 GT3", "GT3"),
+            ["296GT3"] = ("Ferrari 296 GT3", "GT3"),
             ["ferrari488gt3"] = ("Ferrari 488 GT3", "GT3"),
             ["ferrarievogt3"] = ("Ferrari 488 GT3 Evo", "GT3"),
             ["fordgtgt3"] = ("Ford GT GT3", "GT3"),
             ["fordmustanggt3"] = ("Ford Mustang GT3", "GT3"),
+            ["MustangGt3"] = ("Ford Mustang GT3", "GT3"),
             ["lamborghinievogt3"] = ("Lamborghini Huracán GT3 EVO", "GT3"),
+            ["LGT3"] = ("Lamborghini Huracán GT3 EVO", "GT3"),
+            ["HuracanGt3"] = ("Lamborghini Huracán GT3 EVO", "GT3"),
+            ["LamboGT3"] = ("Lamborghini Huracán GT3 EVO", "GT3"),
             ["mclaren720sgt3"] = ("McLaren 720S GT3 EVO", "GT3"),
             ["mclarenmp4"] = ("McLaren MP4-12C GT3", "GT3"),
             ["mercedesamgevogt3"] = ("Mercedes-AMG GT3 2020", "GT3"),
             ["mercedesamggt3"] = ("Mercedes-AMG GT3", "GT3"),
+            ["AMGGT3"] = ("Mercedes-AMG GT3 2020", "GT3"),
+            ["MercGT3"] = ("Mercedes-AMG GT3 2020", "GT3"),
             ["porsche911rgt3"] = ("Porsche 911 GT3 R", "GT3"),
             ["porsche992rgt3"] = ("Porsche 911 GT3 R (992)", "GT3"),
+            ["992GT3"] = ("Porsche 911 GT3 R (992)", "GT3"),
+            ["992R"] = ("Porsche 911 GT3 R (992)", "GT3"),
             ["720SGT3"] = ("McLaren 720S GT3 EVO", "GT3"),
+            ["720GT3"] = ("McLaren 720S GT3 EVO", "GT3"),
             ["M4GT3"] = ("BMW M4 GT3", "GT3"),
 
             ["amvantagegt4"] = ("Aston Martin Vantage GT4", "GT4"),
+            ["AMRGT4"] = ("Aston Martin Vantage GT4", "GT4"),
             ["VantageGT4"] = ("Aston Martin Vantage GT4", "GT4"),
             ["bmwm4evogt4"] = ("BMW M4 G82 GT4", "GT4"),
             ["bmwm4gt4"] = ("BMW M4 G82 GT4", "GT4"),
@@ -70,17 +86,23 @@ public sealed partial class SetupMetadataAnalyzer(
             ["fordmustanggt4"] = ("Ford Mustang GT4", "GT4"),
             ["MustangGT4"] = ("Ford Mustang GT4", "GT4"),
             ["mclaren570sgt4"] = ("McLaren 570S GT4", "GT4"),
+            ["570SGT4"] = ("McLaren 570S GT4", "GT4"),
             ["mercedesamggt4"] = ("Mercedes-AMG GT4", "GT4"),
+            ["AMGGT4"] = ("Mercedes-AMG GT4", "GT4"),
             ["MGT4"] = ("Mercedes-AMG GT4", "GT4"),
             ["MercGT4"] = ("Mercedes-AMG GT4", "GT4"),
             ["porsche718gt4"] = ("Porsche 718 Cayman GT4 Clubsport MR", "GT4"),
             ["718GT4"] = ("Porsche 718 Cayman GT4 Clubsport MR", "GT4"),
 
             ["bmwm8gte"] = ("BMW M8 GTE", "GTE"),
+            ["M8GTE"] = ("BMW M8 GTE", "GTE"),
             ["M8"] = ("BMW M8 GTE", "GTE"),
             ["c8rvettegte"] = ("Chevrolet Corvette C8.R GTE", "GTE"),
+            ["GTE_C8"] = ("Chevrolet Corvette C8.R GTE", "GTE"),
+            ["C8GTE"] = ("Chevrolet Corvette C8.R GTE", "GTE"),
             ["corvettec8r"] = ("Chevrolet Corvette C8.R GTE", "GTE"),
             ["corvettec8rgte"] = ("Chevrolet Corvette C8.R GTE", "GTE"),
+            ["CorvetteGTE"] = ("Chevrolet Corvette C8.R GTE", "GTE"),
             ["c8rgte"] = ("Chevrolet Corvette C8.R GTE", "GTE"),
             ["c8r"] = ("Chevrolet Corvette C8.R GTE", "GTE"),
             ["c6r"] = ("Chevrolet Corvette C6.R", "GT1"),
@@ -88,6 +110,7 @@ public sealed partial class SetupMetadataAnalyzer(
             ["c7vettedp"] = ("Chevrolet Corvette C7 Daytona Prototype", "DP"),
             ["corvettec7dp"] = ("Chevrolet Corvette C7 Daytona Prototype", "DP"),
             ["ferrari488gte"] = ("Ferrari 488 GTE", "GTE"),
+            ["488GTE"] = ("Ferrari 488 GTE", "GTE"),
             ["FERRARIGTE"] = ("Ferrari 488 GTE", "GTE"),
             ["fordgt2017"] = ("Ford GTE", "GTE"),
             ["porsche991rsr"] = ("Porsche 911 RSR", "GTE"),
@@ -112,6 +135,7 @@ public sealed partial class SetupMetadataAnalyzer(
             ["cadillacvseriesrgtp"] = ("Cadillac V-Series.R GTP", "GTP"),
             ["Caddy"] = ("Cadillac V-Series.R GTP", "GTP"),
             ["ferrari499p"] = ("Ferrari 499P", "GTP"),
+            ["499GTP"] = ("Ferrari 499P", "GTP"),
             ["nissangtpzxt"] = ("Nissan GTP ZX-T", "GTP"),
             ["porsche963gtp"] = ("Porsche 963 GTP", "GTP"),
             ["963GTP"] = ("Porsche 963 GTP", "GTP"),
@@ -123,6 +147,8 @@ public sealed partial class SetupMetadataAnalyzer(
             ["porsche911cup"] = ("Porsche 911 GT3 Cup", "PCUP"),
             ["porsche992cup"] = ("Porsche 911 GT3 Cup (992)", "PCUP"),
             ["992Cup"] = ("Porsche 911 GT3 Cup (992)", "PCUP"),
+            ["992GT3Cup"] = ("Porsche 911 GT3 Cup (992)", "PCUP"),
+            ["992RCup"] = ("Porsche 911 GT3 Cup (992)", "PCUP"),
             ["porsche9922cup"] = ("Porsche 911 Cup (992.2)", "PCUP"),
             ["992.2Cup"] = ("Porsche 911 Cup (992.2)", "PCUP"),
             ["9922Cup"] = ("Porsche 911 Cup (992.2)", "PCUP"),
@@ -297,7 +323,17 @@ public sealed partial class SetupMetadataAnalyzer(
             ["Mexico"] = "Mexique",
             ["StPete"] = "Saint-Pétersbourg",
             ["Adelaide"] = "Adelaide",
+            ["TheBend"] = "The Bend",
             ["Mosport"] = "Canadian Tire Motorsport Park"
+        };
+
+    // These aliases are deliberately excluded from embedded and fuzzy matching.
+    private static readonly IReadOnlyDictionary<string, string> ExactTrackAliases =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["RATL"] = "Road Atlanta",
+            ["RAMER"] = "Road America",
+            ["Canadian"] = "Canadian Tire Motorsport Park"
         };
 
     public static IReadOnlyList<string> KnownTrackNames { get; } = Tracks.Values
@@ -467,13 +503,24 @@ public sealed partial class SetupMetadataAnalyzer(
         IReadOnlyList<string> tokens,
         string provider)
     {
-        var normalizedName = NormalizeAlias(Path.GetFileNameWithoutExtension(filePath));
+        var fileName = Path.GetFileNameWithoutExtension(filePath);
+        var normalizedName = NormalizeAlias(fileName);
         var aliasMatch = Cars
             .Select(item => new { Alias = NormalizeAlias(item.Key), item.Value })
             .Where(item => item.Alias.Length >= 4 && normalizedName.Contains(item.Alias, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(item => item.Alias.Length)
             .FirstOrDefault();
-        if (aliasMatch is not null) return aliasMatch.Value;
+        if (aliasMatch is not null)
+        {
+            // The short 992 aliases must not hide an explicit Cup marker in the filename.
+            if ((aliasMatch.Alias.Equals("992GT3", StringComparison.OrdinalIgnoreCase) ||
+                 aliasMatch.Alias.Equals("992R", StringComparison.OrdinalIgnoreCase)) &&
+                (normalizedName.Contains("992Cup", StringComparison.OrdinalIgnoreCase) ||
+                 Tokenize(fileName).Any(token => token.Equals("Cup", StringComparison.OrdinalIgnoreCase) ||
+                                                 token.Equals("PCUP", StringComparison.OrdinalIgnoreCase))))
+                return Cars["992Cup"];
+            return aliasMatch.Value;
+        }
 
         var exact = tokens.Select(token => Cars.GetValueOrDefault(token)).FirstOrDefault(match => match.Car is not null);
         if (exact.Car is not null) return exact;
@@ -538,7 +585,8 @@ public sealed partial class SetupMetadataAnalyzer(
 
     private static string? FindTrack(string filePath, IReadOnlyList<string> tokens)
     {
-        var exact = tokens.Select(token => Tracks.GetValueOrDefault(token)).FirstOrDefault(value => value is not null);
+        var exact = tokens.Select(token => ExactTrackAliases.GetValueOrDefault(token) ?? Tracks.GetValueOrDefault(token))
+            .FirstOrDefault(value => value is not null);
         if (exact is not null) return exact;
 
         var normalizedName = NormalizeAlias(Path.GetFileNameWithoutExtension(filePath));

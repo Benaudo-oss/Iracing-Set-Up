@@ -26,6 +26,9 @@ public sealed class FileClassificationAndHashTests
     [InlineData("Monza", "Autodromo Nazionale Monza")]
     [InlineData("Watkins Glen", "Watkins Glen International")]
     [InlineData("Spa-Francorchamps", "Circuit de Spa-Francorchamps")]
+    [InlineData("TheBend", "Shell V-Power Motorsport Park at The Bend")]
+    [InlineData("The Bend", "Shell V-Power Motorsport Park at The Bend")]
+    [InlineData("The-Bend", "Shell V-Power Motorsport Park at The Bend")]
     public void TrackFolderNamesAreOfficialAndStable(string alias, string expected) =>
         Assert.Equal(expected, SetupCatalog.CanonicalizeTrack(alias));
 
@@ -54,6 +57,55 @@ public sealed class FileClassificationAndHashTests
 
         Assert.Equal("GT4", metadata.Category);
         Assert.Equal(expectedCar, metadata.Car);
+    }
+
+    [Theory]
+    [InlineData("VRS_26S1_Spa_AMGGT3_R.sto", "Mercedes-AMG GT3 2020", "mercedesamgevogt3")]
+    [InlineData("VRS_26S1_Spa_MercGT3_R.sto", "Mercedes-AMG GT3 2020", "mercedesamgevogt3")]
+    [InlineData("26S1-W02-GnG-Spa-amggt3-R.sto", "Mercedes-AMG GT3 2020", "mercedesamgevogt3")]
+    [InlineData("VRS_26S1_Spa_mercedesamggt3_R.sto", "Mercedes-AMG GT3", "mercedesamggt3")]
+    public void AnalyzerDistinguishesMercedesGt3Generations(string fileName, string expectedCar, string expectedFolder)
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze(fileName);
+
+        Assert.Equal("GT3", metadata.Category);
+        Assert.Equal(expectedCar, metadata.Car);
+        Assert.Equal(expectedFolder, SetupMetadataAnalyzer.ResolveIracingFolderName(metadata.Car, []));
+    }
+
+    [Theory]
+    [InlineData("NSXGT3", "Acura NSX GT3 EVO 22", "GT3", "acuransxevo22gt3")]
+    [InlineData("AMRGT3", "Aston Martin Vantage GT3 EVO", "GT3", "amvantageevogt3")]
+    [InlineData("VantageGT3", "Aston Martin Vantage GT3 EVO", "GT3", "amvantageevogt3")]
+    [InlineData("VantageGT4", "Aston Martin Vantage GT4", "GT4", "amvantagegt4")]
+    [InlineData("AMRGT4", "Aston Martin Vantage GT4", "GT4", "amvantagegt4")]
+    [InlineData("R8GT3", "Audi R8 LMS EVO II GT3", "GT3", "audir8lmsevo2gt3")]
+    [InlineData("r8EVOII", "Audi R8 LMS EVO II GT3", "GT3", "audir8lmsevo2gt3")]
+    [InlineData("296GT3", "Ferrari 296 GT3", "GT3", "ferrari296gt3")]
+    [InlineData("MustangGt3", "Ford Mustang GT3", "GT3", "fordmustanggt3")]
+    [InlineData("HuracanGt3", "Lamborghini Huracán GT3 EVO", "GT3", "lamborghinievogt3")]
+    [InlineData("LamboGT3", "Lamborghini Huracán GT3 EVO", "GT3", "lamborghinievogt3")]
+    [InlineData("M8GTE", "BMW M8 GTE", "GTE", "bmwm8gte")]
+    [InlineData("C8GTE", "Chevrolet Corvette C8.R GTE", "GTE", "c8rvettegte")]
+    [InlineData("499GTP", "Ferrari 499P", "GTP", "ferrari499p")]
+    [InlineData("audir8gt3", "Audi R8 LMS GT3", "GT3", "audir8gt3")]
+    [InlineData("LGT3", "Lamborghini Huracán GT3 EVO", "GT3", "lamborghinievogt3")]
+    [InlineData("570SGT4", "McLaren 570S GT4", "GT4", "mclaren570sgt4")]
+    [InlineData("AMGGT4", "Mercedes-AMG GT4", "GT4", "mercedesamggt4")]
+    [InlineData("GTE_C8", "Chevrolet Corvette C8.R GTE", "GTE", "c8rvettegte")]
+    [InlineData("488GTE", "Ferrari 488 GTE", "GTE", "ferrari488gte")]
+    [InlineData("ferrari488gt3", "Ferrari 488 GT3", "GT3", "ferrari488gt3")]
+    [InlineData("CorvetteGTE", "Chevrolet Corvette C8.R GTE", "GTE", "c8rvettegte")]
+    [InlineData("corvettez06gt3", "Chevrolet Corvette Z06 GT3.R", "GT3", "chevyvettez06rgt3")]
+    [InlineData("720GT3", "McLaren 720S GT3 EVO", "GT3", "mclaren720sgt3")]
+    [InlineData("720SGT3", "McLaren 720S GT3 EVO", "GT3", "mclaren720sgt3")]
+    public void AnalyzerRecognizesCompactCarAliases(string alias, string expectedCar, string category, string folder)
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze($"VRS_26S1_Spa_{alias}_R.sto");
+
+        Assert.Equal(expectedCar, metadata.Car);
+        Assert.Equal(category, metadata.Category);
+        Assert.Equal(folder, SetupMetadataAnalyzer.ResolveIracingFolderName(metadata.Car, []));
     }
 
     [Theory]
@@ -481,11 +533,30 @@ public sealed class FileClassificationAndHashTests
     }
 
     [Theory]
+    [InlineData("26S1-W02-GnG-992GT3-Spa-Q-safe.sto")]
+    [InlineData("VRS_26S1JF_992GT3_Miami_Q.sto")]
+    [InlineData("VRS_26S1JF_992R_Miami_Q.sto")]
+    [InlineData("26S1-W02-GnG-992r-Spa-Q-safe.sto")]
+    public void MetadataAnalyzerRecognizes992Gt3AcrossProviders(string fileName)
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze(fileName);
+
+        Assert.Equal("Porsche 911 GT3 R (992)", metadata.Car);
+        Assert.Equal("GT3", metadata.Category);
+    }
+
+    [Theory]
     [InlineData("26S1-W02-GnG-PCUP-Spa-Q-safe.sto", "Porsche 911 Cup (992.2)")]
     [InlineData("GO 26S1 992.2Cup Adelaide E Q.sto", "Porsche 911 Cup (992.2)")]
     [InlineData("GO 26S1 9922Cup Sebring E R.sto", "Porsche 911 Cup (992.2)")]
     [InlineData("VRS_26S1MS_PC992.2_Sebring_Q1.sto", "Porsche 911 Cup (992.2)")]
     [InlineData("VRS_26S1JF_992Cup_Miami_Q.sto", "Porsche 911 GT3 Cup (992)")]
+    [InlineData("VRS_26S1JF_992GT3Cup_Miami_Q.sto", "Porsche 911 GT3 Cup (992)")]
+    [InlineData("26S1-W02-GnG-992GT3-Cup-Spa-Q-safe.sto", "Porsche 911 GT3 Cup (992)")]
+    [InlineData("VRS_26S1JF_992GT3_Miami_Cup_Q.sto", "Porsche 911 GT3 Cup (992)")]
+    [InlineData("VRS_26S1JF_992R_Miami_Cup_Q.sto", "Porsche 911 GT3 Cup (992)")]
+    [InlineData("VRS_26S1JF_992RCup_Miami_Q.sto", "Porsche 911 GT3 Cup (992)")]
+    [InlineData("GO_26S1_992GT3_9922Cup_Sebring_R.sto", "Porsche 911 Cup (992.2)")]
     public void MetadataAnalyzerRecognizesPorscheCupProviderAliases(string fileName, string expectedCar)
     {
         var metadata = new SetupMetadataAnalyzer().Analyze(fileName);
@@ -511,6 +582,63 @@ public sealed class FileClassificationAndHashTests
         var metadata = new SetupMetadataAnalyzer().Analyze(fileName);
 
         Assert.Equal(expectedTrack, metadata.Track);
+    }
+
+    [Theory]
+    [InlineData("GO 2653 SCC 718GT4 TheBend R Esport.sto")]
+    [InlineData("VRS_26S3_M4GT3_The Bend_R.sto")]
+    [InlineData("HYMO_26S3_M4GT3_The-Bend_R.sto")]
+    public void MetadataAnalyzerRecognizesTheBendWithoutAssumingAConfiguration(string fileName)
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze(fileName);
+
+        Assert.Equal("Shell V-Power Motorsport Park at The Bend", metadata.Track);
+        Assert.Null(metadata.TrackConfiguration);
+    }
+
+    [Theory]
+    [InlineData("VRS_26S3_M4GT3_RATL_R.sto")]
+    [InlineData("GO_26S3_718GT4_ratl_Q.sto")]
+    public void MetadataAnalyzerRecognizesExactRatlTokenWithoutAssumingAConfiguration(string fileName)
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze(fileName);
+
+        Assert.Equal("Michelin Raceway Road Atlanta", metadata.Track);
+        Assert.Null(metadata.TrackConfiguration);
+    }
+
+    [Theory]
+    [InlineData("VRS_26S3_M4GT3_Canadian_R.sto")]
+    [InlineData("GO-26S3-718GT4-canadian-Q.sto")]
+    [InlineData("SRS_26S3_M8_Mosport_R.sto")]
+    public void MetadataAnalyzerRecognizesCanadianAndMosportWithoutAssumingAConfiguration(string fileName)
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze(fileName);
+
+        Assert.Equal("Canadian Tire Motorsport Park", metadata.Track);
+        Assert.Null(metadata.TrackConfiguration);
+    }
+
+    [Theory]
+    [InlineData("VRS_26S3_M4GT3_MARATLZONE_R.sto")]
+    [InlineData("VRS_26S3_M4GT3_Canadiann_R.sto")]
+    [InlineData("VRS_26S3_M4GT3_RAMERZONE_R.sto")]
+    public void MetadataAnalyzerDoesNotMatchExactTrackAliasesInsideLongerTokens(string fileName)
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze(fileName);
+
+        Assert.Equal("À identifier", metadata.Track);
+        Assert.Null(metadata.TrackConfiguration);
+    }
+
+    [Theory]
+    [InlineData("VRS_26S3_M4GT3_RAMER_R.sto")]
+    [InlineData("GO-26S3-718GT4-ramer-Q.sto")]
+    public void MetadataAnalyzerRecognizesExactRamerTokenWithoutAssumingAConfiguration(string fileName)
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze(fileName);
+        Assert.Equal("Road America", metadata.Track);
+        Assert.Null(metadata.TrackConfiguration);
     }
 
     [Theory]

@@ -35,7 +35,9 @@ public static class SetupCatalog
             ["monza"] = "Autodromo Nazionale Monza",
             ["autodromonazionalemonza"] = "Autodromo Nazionale Monza",
             ["roadamerica"] = "Road America",
+            ["ramer"] = "Road America",
             ["roadatlanta"] = "Michelin Raceway Road Atlanta",
+            ["ratl"] = "Michelin Raceway Road Atlanta",
             ["michelinracewayroadatlanta"] = "Michelin Raceway Road Atlanta",
             ["redbullring"] = "Red Bull Ring",
             ["detroitbelleisle"] = "Raceway at Belle Isle Park",
@@ -130,7 +132,11 @@ public static class SetupCatalog
             ["stpetersburgstreetcircuit"] = "St. Petersburg Street Circuit",
             ["adelaide"] = "Adelaide Street Circuit",
             ["adelaidestreetcircuit"] = "Adelaide Street Circuit",
-            ["canadiantiremotorsportpark"] = "Canadian Tire Motorsport Park"
+            ["thebend"] = "Shell V-Power Motorsport Park at The Bend",
+            ["shellvpowermotorsportparkatthebend"] = "Shell V-Power Motorsport Park at The Bend",
+            ["shellvpowermotorsportsparkatthebend"] = "Shell V-Power Motorsport Park at The Bend",
+            ["canadiantiremotorsportpark"] = "Canadian Tire Motorsport Park",
+            ["canadian"] = "Canadian Tire Motorsport Park"
         };
 
     public static IReadOnlyList<ProviderDefinition> Providers { get; } =

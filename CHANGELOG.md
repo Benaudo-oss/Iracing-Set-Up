@@ -5,6 +5,13 @@ utilise le versionnement sémantique.
 
 ## [Non publié]
 
+# 2.9.12.47
+
+- Nouveaux alias GT3 : `NSXGT3`, `AMRGT3`, `VantageGT3`, `R8GT3`, `R8EVOII`, `296GT3`, `MustangGT3`, `LGT3`, `HuracanGT3`, `LamboGT3`, `AMGGT3`, `MercGT3`, `992GT3`, `992R` et `720GT3`.
+- Nouveaux alias GT4 (`AMRGT4`, `570SGT4`, `AMGGT4`), GTE (`M8GTE`, `C8GTE`, `GTE_C8`, `CorvetteGTE`, `488GTE`) et GTP (`499GTP`).
+- Les mentions Cup restent prioritaires sur les nouveaux alias courts de Porsche 992.
+- Reconnaissance des circuits The Bend, `RATL` (Road Atlanta), `RAMER` (Road America) et `Canadian` (Canadian Tire Motorsport Park).
+
 # 2.9.12.46
 
 - Contour cyan pour les cases décochées et espace entre les cases et les lignes de la Bibliothèque et de la Synchronisation.
