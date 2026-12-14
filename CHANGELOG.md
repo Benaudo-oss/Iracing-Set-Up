@@ -5,6 +5,11 @@ utilise le versionnement sémantique.
 
 ## [Non publié]
 
+# 2.9.12.50
+
+- Ajout de la Lamborghini Temerario GT3 au catalogue et à la surveillance HYMO / Track Titan lorsque la catégorie GT3 est sélectionnée.
+- Dans Track Titan, le dossier de la voiture permet de distinguer la Temerario de la Huracán, même quand les fichiers contiennent seulement `LamboGT3`.
+
 # 2.9.12.49
 
 - Les dossiers des sources configurées sont prioritaires pour identifier le fournisseur, le circuit et la voiture. La catégorie est déduite de la voiture reconnue.

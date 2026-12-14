@@ -88,6 +88,8 @@ public sealed class FileClassificationAndHashTests
     [InlineData("MustangGt3", "Ford Mustang GT3", "GT3", "fordmustanggt3")]
     [InlineData("HuracanGt3", "Lamborghini Huracán GT3 EVO", "GT3", "lamborghinievogt3")]
     [InlineData("LamboGT3", "Lamborghini Huracán GT3 EVO", "GT3", "lamborghinievogt3")]
+    [InlineData("TemerarioGT3", "Lamborghini Temerario GT3", "GT3", "lamborghinitemerariogt3")]
+    [InlineData("Temerario", "Lamborghini Temerario GT3", "GT3", "lamborghinitemerariogt3")]
     [InlineData("M8GTE", "BMW M8 GTE", "GTE", "bmwm8gte")]
     [InlineData("C8GTE", "Chevrolet Corvette C8.R GTE", "GTE", "c8rvettegte")]
     [InlineData("499GTP", "Ferrari 499P", "GTP", "ferrari499p")]
@@ -198,6 +200,23 @@ public sealed class FileClassificationAndHashTests
         Assert.Equal("Porsche 963 GTP", metadata.Car);
     }
 
+    [Theory]
+    [InlineData("lamborghinitemerariogt3", "Lamborghini Temerario GT3")]
+    [InlineData("lamborghinievogt3", "Lamborghini Huracán GT3 EVO")]
+    public void TrackTitanCarFolderDisambiguatesLamborghiniSetups(string folder, string car)
+    {
+        var path = Path.Combine(@"C:\Documents\iRacing\setups", folder, "Track Titan", "2027", "Season 1", "Week 2",
+            "Spa", "HYMO_LamboGT3_R.sto");
+        var metadata = new SetupMetadataAnalyzer().Analyze(path);
+
+        Assert.Equal("HYMO", metadata.Provider);
+        Assert.Equal("GT3", metadata.Category);
+        Assert.Equal(car, metadata.Car);
+        Assert.Equal("Circuit de Spa-Francorchamps", metadata.Track);
+        Assert.Equal("2027 S1", metadata.Season);
+        Assert.Equal(2, metadata.Week);
+    }
+
     public static TheoryData<string, string, string> OfficialIracingCarFolders => new()
     {
         { "GT3", "Acura NSX GT3 EVO 22", "acuransxevo22gt3" },
@@ -208,6 +227,7 @@ public sealed class FileClassificationAndHashTests
         { "GT3", "Ferrari 296 GT3", "ferrari296gt3" },
         { "GT3", "Ford Mustang GT3", "fordmustanggt3" },
         { "GT3", "Lamborghini Huracán GT3 EVO", "lamborghinievogt3" },
+        { "GT3", "Lamborghini Temerario GT3", "lamborghinitemerariogt3" },
         { "GT3", "McLaren 720S GT3 EVO", "mclaren720sgt3" },
         { "GT3", "Mercedes-AMG GT3 2020", "mercedesamgevogt3" },
         { "GT3", "Porsche 911 GT3 R (992)", "porsche992rgt3" },

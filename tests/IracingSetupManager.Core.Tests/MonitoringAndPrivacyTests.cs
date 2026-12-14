@@ -77,4 +77,23 @@ public sealed class MonitoringAndPrivacyTests
         Assert.Empty(resolver.Resolve(new Infrastructure.Settings.SynchronizationSelection(
             ["VRS"], ["GTP"])));
     }
+
+    [Fact]
+    public void HymoGt3IncludesBothLamborghinisAsSeparateAllowedTrackTitanFolders()
+    {
+        var documents = Path.Combine(Path.GetTempPath(), "Documents");
+        var resolver = new TrackTitanFolderResolver(documents);
+        var policy = new MonitoredFolderPolicy(documents);
+        var folders = resolver.Resolve(new Infrastructure.Settings.SynchronizationSelection(["HYMO"], ["GT3"]));
+
+        foreach (var car in new[] { "lamborghinitemerariogt3", "lamborghinievogt3" })
+        {
+            var expected = Path.Combine(documents, "iRacing", "setups", car, "Track Titan");
+            var folder = Assert.Single(folders, item => item.Path == expected);
+            Assert.Equal(ImportFolderKind.TrackTitan, folder.Kind);
+            Assert.Equal(expected, policy.Validate(folder));
+            Assert.DoesNotContain(resolver.Resolve(new Infrastructure.Settings.SynchronizationSelection(["HYMO"], ["GT4"])),
+                item => item.Path == expected);
+        }
+    }
 }

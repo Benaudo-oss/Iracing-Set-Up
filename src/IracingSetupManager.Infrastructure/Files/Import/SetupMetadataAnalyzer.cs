@@ -62,6 +62,9 @@ public sealed partial class SetupMetadataAnalyzer(
             ["fordmustanggt3"] = ("Ford Mustang GT3", "GT3"),
             ["MustangGt3"] = ("Ford Mustang GT3", "GT3"),
             ["lamborghinievogt3"] = ("Lamborghini Huracán GT3 EVO", "GT3"),
+            ["lamborghinitemerariogt3"] = ("Lamborghini Temerario GT3", "GT3"),
+            ["TemerarioGT3"] = ("Lamborghini Temerario GT3", "GT3"),
+            ["Temerario"] = ("Lamborghini Temerario GT3", "GT3"),
             ["LGT3"] = ("Lamborghini Huracán GT3 EVO", "GT3"),
             ["HuracanGt3"] = ("Lamborghini Huracán GT3 EVO", "GT3"),
             ["LamboGT3"] = ("Lamborghini Huracán GT3 EVO", "GT3"),
@@ -395,7 +398,7 @@ public sealed partial class SetupMetadataAnalyzer(
         var fileName = Path.GetFileNameWithoutExtension(filePath);
         var namePath = directory is null ? filePath : Path.GetFileName(filePath);
         var tokens = Tokenize(namePath);
-        var trackTitanFolders = GetTrackTitanFolders(filePath);
+        var trackTitanFolders = GetTrackTitanFolders(filePath, out var trackTitanCar);
 
         var provider = directory?.Provider ?? SetupCatalog.CanonicalizeProvider(
             FindProvider(Tokenize(fileName)) ?? EmptyAsNull(defaults?.Provider) ?? FindProvider(tokens) ?? Unknown);
@@ -407,7 +410,9 @@ public sealed partial class SetupMetadataAnalyzer(
             ? (Car: learnedCarDefinition.DisplayName, Category: learnedCarDefinition.Category)
             : directory?.Car is { } directoryCar
                 ? (Car: directoryCar, Category: directory.Category)
-                : explicitCar.Car is not null ? explicitCar : FindCarByBrand(fileName, tokens, provider);
+                : trackTitanCar is not null
+                    ? (Car: trackTitanCar.DisplayName, Category: trackTitanCar.Category)
+                    : explicitCar.Car is not null ? explicitCar : FindCarByBrand(fileName, tokens, provider);
         var detectedCategory = carMatch.Category ?? FindCategory(namePath, tokens);
         var category = detectedCategory ?? EmptyAsNull(archiveContext?.Category) ?? defaults?.Category ?? Unknown;
         var archiveCar = category.Equals(archiveContext?.Category, StringComparison.OrdinalIgnoreCase)
@@ -443,7 +448,7 @@ public sealed partial class SetupMetadataAnalyzer(
             : FindTrackConfiguration(namePath, tokens, track) ?? catalogTrack?.Configuration ?? defaults?.TrackConfiguration;
 
         var directoryFields = directory is null ? ProviderDirectoryFields.None : ProviderDirectoryFields.Provider;
-        if (directory?.Car is not null) directoryFields |= ProviderDirectoryFields.Car;
+        if (directory?.Car is not null || trackTitanCar is not null) directoryFields |= ProviderDirectoryFields.Car;
         if (directory?.Track is not null) directoryFields |= ProviderDirectoryFields.Track;
         var conflict = learnedCarDefinition is null && directory?.Car is not null && explicitCar.Car is not null &&
             !directory.Car.Equals(explicitCar.Car, StringComparison.OrdinalIgnoreCase)
@@ -473,8 +478,9 @@ public sealed partial class SetupMetadataAnalyzer(
             : null;
     }
 
-    private static IReadOnlyList<string> GetTrackTitanFolders(string filePath)
+    private static IReadOnlyList<string> GetTrackTitanFolders(string filePath, out CarDefinition? car)
     {
+        car = null;
         var directory = Path.GetDirectoryName(filePath);
         if (string.IsNullOrWhiteSpace(directory)) return [];
 
@@ -483,6 +489,13 @@ public sealed partial class SetupMetadataAnalyzer(
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var trackTitanIndex = Array.FindIndex(folders, folder =>
             folder.Equals("Track Titan", StringComparison.OrdinalIgnoreCase));
+        if (trackTitanIndex >= 3 &&
+            folders[trackTitanIndex - 3].Equals("iRacing", StringComparison.OrdinalIgnoreCase) &&
+            folders[trackTitanIndex - 2].Equals("setups", StringComparison.OrdinalIgnoreCase))
+        {
+            car = SetupCatalog.Cars.FirstOrDefault(item =>
+                item.IracingFolder.Equals(folders[trackTitanIndex - 1], StringComparison.OrdinalIgnoreCase));
+        }
         return trackTitanIndex < 0 ? [] : folders.Skip(trackTitanIndex + 1).ToArray();
     }
 

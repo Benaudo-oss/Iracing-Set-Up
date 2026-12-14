@@ -165,6 +165,7 @@ public static class SetupCatalog
         new("GT3", "Ferrari 296 GT3", "ferrari296gt3"),
         new("GT3", "Ford Mustang GT3", "fordmustanggt3"),
         new("GT3", "Lamborghini Huracán GT3 EVO", "lamborghinievogt3"),
+        new("GT3", "Lamborghini Temerario GT3", "lamborghinitemerariogt3"),
         new("GT3", "McLaren 720S GT3 EVO", "mclaren720sgt3"),
         new("GT3", "Mercedes-AMG GT3 2020", "mercedesamgevogt3"),
         new("GT3", "Porsche 911 GT3 R (992)", "porsche992rgt3"),
