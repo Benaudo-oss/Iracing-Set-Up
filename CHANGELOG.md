@@ -5,6 +5,11 @@ utilise le versionnement sémantique.
 
 ## [Non publié]
 
+# 2.9.12.51
+
+- Les alias génériques Lamborghini, dont `LamboGT3` et `LGT3`, reconnaissent la Temerario GT3.
+- Les noms explicites, les dossiers Track Titan et les Huracán déjà enregistrées restent distincts.
+
 # 2.9.12.50
 
 - Ajout de la Lamborghini Temerario GT3 au catalogue et à la surveillance HYMO / Track Titan lorsque la catégorie GT3 est sélectionnée.

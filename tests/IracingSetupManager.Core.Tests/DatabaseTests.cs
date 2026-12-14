@@ -431,6 +431,25 @@ public sealed class DatabaseTests
     }
 
     [Fact]
+    public async Task GenericLamborghiniAliasDoesNotReclassifyExistingHuracanDuringRefresh()
+    {
+        await using var environment = await TestEnvironment.CreateAsync();
+        var setup = CreateSetup();
+        setup.OriginalFileName = "HYMO_26S3_LamboGT3_Spa_R.sto";
+        setup.Car = "Lamborghini Huracán GT3 EVO";
+        setup.Category = "GT3";
+        var repository = new SetupRepository(environment.Factory);
+        await repository.AddAsync(setup);
+
+        await new SetupMetadataRefreshService(environment.Factory, new SetupMetadataAnalyzer()).RefreshAsync();
+        var refreshed = await repository.FindBySha256Async(setup.Sha256);
+
+        Assert.NotNull(refreshed);
+        Assert.Equal("Lamborghini Huracán GT3 EVO", refreshed.Car);
+        Assert.Equal(setup.ArchivePath, refreshed.ArchivePath);
+    }
+
+    [Fact]
     public async Task MetadataRefreshUpdatesTrackConfigurationWhenItBecomesKnown()
     {
         await using var environment = await TestEnvironment.CreateAsync();

@@ -10,6 +10,8 @@ public sealed partial class SetupMetadataAnalyzer(
     RecognitionAliasService? recognitionAliases = null)
 {
     private const string Unknown = "À identifier";
+    private const string HuracanGt3 = "Lamborghini Huracán GT3 EVO";
+    private const string TemerarioGt3 = "Lamborghini Temerario GT3";
 
     private static readonly string[] SetupTypes =
         ["Endurance", "Aggressive", "Qualifying", "Quali", "Sprint", "Race", "Wet", "Safe"];
@@ -26,8 +28,8 @@ public sealed partial class SetupMetadataAnalyzer(
             ["Chevrolet"] = ("Chevrolet Corvette Z06 GT3.R", "GT3"),
             ["Corvette"] = ("Chevrolet Corvette Z06 GT3.R", "GT3"),
             ["Ferrari"] = ("Ferrari 296 GT3", "GT3"),
-            ["Lamborghini"] = ("Lamborghini Huracán GT3 EVO", "GT3"),
-            ["Lambo"] = ("Lamborghini Huracán GT3 EVO", "GT3"),
+            ["Lamborghini"] = (TemerarioGt3, "GT3"),
+            ["Lambo"] = (TemerarioGt3, "GT3"),
             ["McLaren"] = ("McLaren 720S GT3 EVO", "GT3"),
             ["Mercedes"] = ("Mercedes-AMG GT3 2020", "GT3"),
             ["MercedesAMG"] = ("Mercedes-AMG GT3 2020", "GT3")
@@ -61,13 +63,12 @@ public sealed partial class SetupMetadataAnalyzer(
             ["fordgtgt3"] = ("Ford GT GT3", "GT3"),
             ["fordmustanggt3"] = ("Ford Mustang GT3", "GT3"),
             ["MustangGt3"] = ("Ford Mustang GT3", "GT3"),
-            ["lamborghinievogt3"] = ("Lamborghini Huracán GT3 EVO", "GT3"),
-            ["lamborghinitemerariogt3"] = ("Lamborghini Temerario GT3", "GT3"),
-            ["TemerarioGT3"] = ("Lamborghini Temerario GT3", "GT3"),
-            ["Temerario"] = ("Lamborghini Temerario GT3", "GT3"),
-            ["LGT3"] = ("Lamborghini Huracán GT3 EVO", "GT3"),
-            ["HuracanGt3"] = ("Lamborghini Huracán GT3 EVO", "GT3"),
-            ["LamboGT3"] = ("Lamborghini Huracán GT3 EVO", "GT3"),
+            ["lamborghinievogt3"] = (HuracanGt3, "GT3"),
+            ["lamborghinitemerariogt3"] = (TemerarioGt3, "GT3"),
+            ["TemerarioGT3"] = (TemerarioGt3, "GT3"),
+            ["Temerario"] = (TemerarioGt3, "GT3"),
+            ["HuracanGt3"] = (HuracanGt3, "GT3"),
+            ["HuracánGt3"] = (HuracanGt3, "GT3"),
             ["mclaren720sgt3"] = ("McLaren 720S GT3 EVO", "GT3"),
             ["mclarenmp4"] = ("McLaren MP4-12C GT3", "GT3"),
             ["mercedesamgevogt3"] = ("Mercedes-AMG GT3 2020", "GT3"),
@@ -424,6 +425,11 @@ public sealed partial class SetupMetadataAnalyzer(
             ?? FindGoSetupsGt3Brand(filePath, provider, category)
             ?? InferOnlyCarForCategory(category)
             ?? Unknown;
+        // A new generic alias must not reinterpret a Huracán already recorded in the library.
+        if (car == TemerarioGt3 && explicitCar.Car is null && learnedCarDefinition is null &&
+            directory?.Car is null && trackTitanCar is null &&
+            string.Equals(defaults?.Car, HuracanGt3, StringComparison.OrdinalIgnoreCase))
+            car = HuracanGt3;
         var trackTitanTrack = FindTrackTitanTrack(trackTitanFolders);
         var catalogTrack = trackCatalog?.Find(namePath);
         var learnedTrack = recognitionAliases?.Find(RecognitionAliasKind.Track, fileName);
@@ -611,6 +617,11 @@ public sealed partial class SetupMetadataAnalyzer(
             return ("Porsche 963 GTP", "GTP");
 
         var normalizedName = NormalizeAlias(fileName);
+        if (tokens.Contains("LGT3", StringComparer.OrdinalIgnoreCase) ||
+            normalizedName.Contains("lambogt3", StringComparison.Ordinal) ||
+            normalizedName.Contains("lamborghinigt3", StringComparison.Ordinal))
+            return (TemerarioGt3, "GT3");
+
         var category = SetupCatalog.Categories
             .OrderByDescending(value => value.Length)
             .FirstOrDefault(value => normalizedName.Contains(NormalizeAlias(value), StringComparison.OrdinalIgnoreCase));
