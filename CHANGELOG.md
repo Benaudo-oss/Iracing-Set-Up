@@ -5,6 +5,13 @@ utilise le versionnement sémantique.
 
 ## [Non publié]
 
+# 2.9.12.49
+
+- Les dossiers des sources configurées sont prioritaires pour identifier le fournisseur, le circuit et la voiture. La catégorie est déduite de la voiture reconnue.
+- Un désaccord entre la voiture du dossier et celle du fichier est signalé dans « À vérifier » et exclu de la sélection automatique des setups identifiés.
+- GO Setups GT3 : reconnaissance à partir de la marque, notamment `Pork` pour Porsche et `Maca` pour McLaren, sans remplacer un modèle explicite.
+- Reconnaissance de `570GT4` comme McLaren 570S GT4.
+
 # 2.9.12.48
 
 - Import ZIP : les entrées visant le même fichier sont traitées une seule fois si leur contenu est identique. Un contenu différent déclenche toujours une erreur.

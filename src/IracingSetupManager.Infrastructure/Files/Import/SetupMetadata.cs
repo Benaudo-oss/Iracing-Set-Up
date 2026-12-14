@@ -11,7 +11,9 @@ public sealed record SetupMetadata(
     string? Season,
     string SetupType,
     int? Week = null,
-    SetupWeekKind WeekKind = SetupWeekKind.Unknown)
+    SetupWeekKind WeekKind = SetupWeekKind.Unknown,
+    ProviderDirectoryFields ProviderDirectoryFields = ProviderDirectoryFields.None,
+    string? CarRecognitionConflict = null)
 {
     public SetupWeekKind EffectiveWeekKind => SetupWeekPresentation.EffectiveKind(Week, WeekKind);
 }

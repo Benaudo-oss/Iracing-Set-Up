@@ -50,6 +50,7 @@ public sealed class FileClassificationAndHashTests
     [InlineData("VRS_26S1_Spa_MustangGT4_R.sto", "Ford Mustang GT4")]
     [InlineData("VRS_26S1_Spa_MGT4_R.sto", "Mercedes-AMG GT4")]
     [InlineData("VRS_26S1_Spa_MercGT4_R.sto", "Mercedes-AMG GT4")]
+    [InlineData("VRS_27S1YH_570GT4_Hockenheim_Q1_Wet.sto", "McLaren 570S GT4")]
     [InlineData("GO 2653 SCC 718GT4 TheBend R Esport.sto", "Porsche 718 Cayman GT4 Clubsport MR")]
     public void AnalyzerRecognizesCompactGt4Aliases(string fileName, string expectedCar)
     {
@@ -517,6 +518,36 @@ public sealed class FileClassificationAndHashTests
 
         Assert.Equal("À identifier", metadata.Car);
         Assert.Equal("À identifier", metadata.Category);
+    }
+
+    [Theory]
+    [InlineData("GO_27S1_GT3_Ford_Hockenheim_R.sto", "Ford Mustang GT3")]
+    [InlineData("GO_27S1_GT3_Porsche_Hockenheim_R.sto", "Porsche 911 GT3 R (992)")]
+    [InlineData("GO_27S1_GT3_McLaren_Hockenheim_R.sto", "McLaren 720S GT3 EVO")]
+    [InlineData("GO_Pork_GT3_Endu_Nurb_24h_R_2026.sto", "Porsche 911 GT3 R (992)")]
+    [InlineData("GO_SPA_Maca_GT3_24h_For_Anna_Q_2026.sto", "McLaren 720S GT3 EVO")]
+    [InlineData("GO_27S1_GT3_Ferrari_488GT3_Hockenheim_R.sto", "Ferrari 488 GT3")]
+    public void MetadataAnalyzerResolvesGoSetupsGt3BrandsWithoutOverridingModels(string fileName, string car)
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze(fileName);
+
+        Assert.Equal("GO Setups", metadata.Provider);
+        Assert.Equal("GT3", metadata.Category);
+        Assert.Equal(car, metadata.Car);
+    }
+
+    [Theory]
+    [InlineData("GO_Pork_GT4_Spa_R.sto", "GT4")]
+    [InlineData("GO_Pork_Spa_R.sto", "À identifier")]
+    [InlineData("VRS_Pork_GT3_Spa_R.sto", "GT3")]
+    [InlineData("GnG_Pork_GT3_Spa_R.sto", "GT3")]
+    [InlineData("GO_Pork_Maca_GT3_Spa_R.sto", "GT3")]
+    public void MetadataAnalyzerDoesNotGuessGoSetupsGt3CarOutsideUnambiguousScope(string fileName, string category)
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze(fileName);
+
+        Assert.Equal(category, metadata.Category);
+        Assert.Equal("À identifier", metadata.Car);
     }
 
     [Theory]

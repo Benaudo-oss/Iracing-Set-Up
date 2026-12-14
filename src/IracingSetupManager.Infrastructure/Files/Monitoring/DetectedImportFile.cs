@@ -5,7 +5,8 @@ public sealed record DetectedImportFile(
     ImportFolderKind SourceKind,
     string? Provider,
     long? Length = null,
-    long? LastWriteTimeUtcTicks = null)
+    long? LastWriteTimeUtcTicks = null,
+    string? SourceRoot = null)
 {
     public MonitoredFileSnapshot? Snapshot =>
         Length is not null && LastWriteTimeUtcTicks is not null

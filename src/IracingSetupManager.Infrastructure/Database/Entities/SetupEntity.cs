@@ -18,6 +18,8 @@ public sealed class SetupEntity
     public required string Track { get; set; }
 
     public string? TrackConfiguration { get; set; }
+    public ProviderDirectoryFields ProviderDirectoryFields { get; set; }
+    public string? CarRecognitionConflict { get; set; }
 
     public string? Season { get; set; }
 

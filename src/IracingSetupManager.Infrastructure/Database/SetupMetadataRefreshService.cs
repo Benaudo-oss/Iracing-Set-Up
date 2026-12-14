@@ -1,3 +1,4 @@
+using IracingSetupManager.Core.Setups;
 using IracingSetupManager.Infrastructure.Files.Import;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,6 +14,9 @@ public sealed class SetupMetadataRefreshService(
     {
         await using var context = contextFactory.Create();
         var setups = await context.Setups.ToListAsync(cancellationToken);
+        var manuallyCorrected = (await context.SetupChangeHistory
+            .Where(item => item.ChangeType == "CorrectionIdentification")
+            .Select(item => item.SetupId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
         var updated = 0;
 
         foreach (var setup in setups)
@@ -31,13 +35,24 @@ public sealed class SetupMetadataRefreshService(
                     setup.WeekKind));
 
             var changed = false;
-            changed |= AssignKnown(metadata.Provider, setup.Provider, value => setup.Provider = value);
-            changed |= AssignKnown(metadata.Category, setup.Category, value => setup.Category = value);
-            changed |= AssignKnown(metadata.Car, setup.Car, value => setup.Car = value);
-            changed |= AssignKnown(metadata.Track, setup.Track, value => setup.Track = value);
-            changed |= AssignKnown(metadata.TrackConfiguration, setup.TrackConfiguration, value => setup.TrackConfiguration = value);
-            changed |= AssignKnown(metadata.Season, setup.Season, value => setup.Season = value);
-            if (setup.Week is null && metadata.Week is not null)
+            var corrected = manuallyCorrected.Contains(setup.Id);
+            if (!setup.ProviderDirectoryFields.HasFlag(ProviderDirectoryFields.Provider) && (!corrected || IsUnknown(setup.Provider)))
+                changed |= AssignKnown(metadata.Provider, setup.Provider, value => setup.Provider = value);
+            if (!setup.ProviderDirectoryFields.HasFlag(ProviderDirectoryFields.Car))
+            {
+                if (!corrected || IsUnknown(setup.Category))
+                    changed |= AssignKnown(metadata.Category, setup.Category, value => setup.Category = value);
+                if (!corrected || IsUnknown(setup.Car))
+                    changed |= AssignKnown(metadata.Car, setup.Car, value => setup.Car = value);
+            }
+            if (!setup.ProviderDirectoryFields.HasFlag(ProviderDirectoryFields.Track) && (!corrected || IsUnknown(setup.Track)))
+            {
+                changed |= AssignKnown(metadata.Track, setup.Track, value => setup.Track = value);
+                changed |= AssignKnown(metadata.TrackConfiguration, setup.TrackConfiguration, value => setup.TrackConfiguration = value);
+            }
+            if (!corrected || IsUnknown(setup.Season))
+                changed |= AssignKnown(metadata.Season, setup.Season, value => setup.Season = value);
+            if (SetupWeekPresentation.EffectiveKind(setup.Week, setup.WeekKind) == SetupWeekKind.Unknown && metadata.Week is not null)
             {
                 setup.Week = metadata.Week;
                 setup.WeekKind = metadata.EffectiveWeekKind;
@@ -49,7 +64,8 @@ public sealed class SetupMetadataRefreshService(
                 setup.WeekKind = metadata.EffectiveWeekKind;
                 changed = true;
             }
-            changed |= AssignKnown(metadata.SetupType, setup.SetupType, value => setup.SetupType = value);
+            if (!corrected || IsUnknown(setup.SetupType))
+                changed |= AssignKnown(metadata.SetupType, setup.SetupType, value => setup.SetupType = value);
             if (changed)
                 updated++;
         }
@@ -69,4 +85,7 @@ public sealed class SetupMetadataRefreshService(
         assign(candidate);
         return true;
     }
+
+    private static bool IsUnknown(string? value) =>
+        string.IsNullOrWhiteSpace(value) || value.Equals(Unknown, StringComparison.OrdinalIgnoreCase);
 }

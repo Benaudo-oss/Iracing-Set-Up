@@ -109,6 +109,7 @@ public sealed partial class ReviewPage : Page
     }
 
     private static bool IsFullyIdentified(SetupEntity setup) =>
+        setup.CarRecognitionConflict is null &&
         IsIdentified(setup.Provider) &&
         IsIdentified(setup.Category) &&
         IsIdentified(setup.Car) &&

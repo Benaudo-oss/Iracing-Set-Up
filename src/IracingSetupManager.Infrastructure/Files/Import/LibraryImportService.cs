@@ -19,10 +19,13 @@ public sealed class LibraryImportService(
         SetupSourceKind sourceKind,
         SetupMetadata? metadataDefaults = null,
         CancellationToken cancellationToken = default,
-        Func<SetupMetadata, bool>? metadataFilter = null)
+        Func<SetupMetadata, bool>? metadataFilter = null,
+        string? providerRoot = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         var extension = Path.GetExtension(sourcePath);
+        var providerDirectory = sourceKind == SetupSourceKind.OfficialProviderApplication
+            ? SetupMetadataAnalyzer.ReadProviderDirectory(sourcePath, providerRoot, metadataDefaults?.Provider) : null;
 
         if (extension.Equals(".sto", StringComparison.OrdinalIgnoreCase))
         {
@@ -32,7 +35,8 @@ public sealed class LibraryImportService(
                 sourceKind,
                 metadataDefaults,
                 cancellationToken,
-                metadataFilter: metadataFilter)];
+                metadataFilter: metadataFilter,
+                providerDirectory: providerDirectory)];
         }
 
         if (!extension.Equals(".zip", StringComparison.OrdinalIgnoreCase) &&
@@ -74,7 +78,8 @@ public sealed class LibraryImportService(
                     cancellationToken,
                     originalSourcePath: sourcePath,
                     metadataFilter: metadataFilter,
-                    archiveContext: outerContext);
+                    archiveContext: outerContext,
+                    providerDirectory: providerDirectory);
                 results.Add(result with { ArchiveEntryName = Path.GetRelativePath(temporaryRoot, extractedFile) });
             }
 
@@ -96,7 +101,7 @@ public sealed class LibraryImportService(
                     {
                         var result = await ImportSetupAsync(setup, archiveRoot, sourceKind, metadataDefaults,
                             cancellationToken, originalSourcePath: sourcePath, metadataFilter: metadataFilter,
-                            archiveContext: innerContext);
+                            archiveContext: innerContext, providerDirectory: providerDirectory);
                         results.Add(result with
                         {
                             ArchiveEntryName = Path.Combine(Path.GetRelativePath(temporaryRoot, nested),
@@ -150,9 +155,10 @@ public sealed class LibraryImportService(
         CancellationToken cancellationToken,
         string? originalSourcePath = null,
         Func<SetupMetadata, bool>? metadataFilter = null,
-        SetupMetadata? archiveContext = null)
+        SetupMetadata? archiveContext = null,
+        SetupMetadataAnalyzer.ProviderDirectory? providerDirectory = null)
     {
-        var metadata = metadataAnalyzer.Analyze(setupPath, metadataDefaults, archiveContext);
+        var metadata = metadataAnalyzer.Analyze(setupPath, metadataDefaults, archiveContext, providerDirectory);
         if (metadataFilter is not null && !metadataFilter(metadata))
         {
             return new SetupImportResult(originalSourcePath ?? setupPath, SetupImportOutcome.Filtered,
@@ -204,6 +210,8 @@ public sealed class LibraryImportService(
             Car = metadata.Car,
             Track = metadata.Track,
             TrackConfiguration = metadata.TrackConfiguration,
+            ProviderDirectoryFields = metadata.ProviderDirectoryFields,
+            CarRecognitionConflict = metadata.CarRecognitionConflict,
             Season = metadata.Season,
             Week = metadata.Week,
             WeekKind = metadata.EffectiveWeekKind,
@@ -241,6 +249,24 @@ public sealed class LibraryImportService(
         CancellationToken cancellationToken,
         string? originalSourcePath)
     {
+        // A missing archive file does not invalidate metadata already saved for the same SHA-256.
+        var knownCar = IsKnown(existing.Car) && IsKnown(existing.Category);
+        var knownTrack = IsKnown(existing.Track);
+        var knownWeek = SetupWeekPresentation.EffectiveKind(existing.Week, existing.WeekKind) != SetupWeekKind.Unknown;
+        metadata = metadata with
+        {
+            Provider = IsKnown(existing.Provider) ? existing.Provider : metadata.Provider,
+            Category = knownCar ? existing.Category : metadata.Category,
+            Car = knownCar ? existing.Car : metadata.Car,
+            Track = knownTrack ? existing.Track : metadata.Track,
+            TrackConfiguration = knownTrack ? existing.TrackConfiguration : metadata.TrackConfiguration,
+            Season = IsKnown(existing.Season) ? existing.Season : metadata.Season,
+            Week = knownWeek ? existing.Week : metadata.Week,
+            WeekKind = knownWeek ? existing.WeekKind : metadata.WeekKind,
+            SetupType = IsKnown(existing.SetupType) ? existing.SetupType : metadata.SetupType,
+            ProviderDirectoryFields = existing.ProviderDirectoryFields | metadata.ProviderDirectoryFields,
+            CarRecognitionConflict = knownCar ? existing.CarRecognitionConflict : metadata.CarRecognitionConflict
+        };
         var destinationDirectory = archivePathBuilder.BuildDirectory(archiveRoot, metadata);
         var archivePath = await archiveFileManager.CopyWithoutOverwriteAsync(
             setupPath,
@@ -254,6 +280,8 @@ public sealed class LibraryImportService(
         existing.Car = metadata.Car;
         existing.Track = metadata.Track;
         existing.TrackConfiguration = metadata.TrackConfiguration;
+        existing.ProviderDirectoryFields = metadata.ProviderDirectoryFields;
+        existing.CarRecognitionConflict = metadata.CarRecognitionConflict;
         existing.Season = metadata.Season;
         existing.Week = metadata.Week;
         existing.WeekKind = metadata.EffectiveWeekKind;
@@ -279,6 +307,9 @@ public sealed class LibraryImportService(
             metadata.Week,
             metadata.EffectiveWeekKind);
     }
+
+    private static bool IsKnown(string? value) =>
+        !string.IsNullOrWhiteSpace(value) && !value.Equals("À identifier", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSupported(string extension) =>
         extension.Equals(".sto", StringComparison.OrdinalIgnoreCase) ||

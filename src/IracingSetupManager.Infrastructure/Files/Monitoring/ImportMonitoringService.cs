@@ -359,7 +359,8 @@ public sealed class ImportMonitoringService(
         }
         var selection = await selectionSettings.GetAsync(cancellationToken);
         var importedResults = await importService.ImportAsync(file.FullPath, archivePath, sourceKind, defaults, cancellationToken,
-            metadata => SynchronizationImportPolicy.Allows(selection, metadata));
+            metadata => SynchronizationImportPolicy.Allows(selection, metadata),
+            providerRoot: file.SourceKind == ImportFolderKind.OfficialProviderApplication ? file.SourceRoot : null);
         var sourceFullyDuplicate = importedResults.Count > 0 && importedResults.All(item => item.Outcome == SetupImportOutcome.Duplicate);
         var results = sourceFullyDuplicate
             ? importedResults.Select(item => item with { SourceFullyDuplicate = true }).ToArray()

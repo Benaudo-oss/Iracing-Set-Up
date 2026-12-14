@@ -2,8 +2,12 @@
     x:Class="IracingSetupManager.App.Views.ReviewPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:services="using:IracingSetupManager.App.Services"
     Loaded="OnLoaded"
     Unloaded="OnUnloaded">
+    <Page.Resources>
+        <services:NonEmptyTextVisibilityConverter x:Key="NonEmptyTextVisibilityConverter" />
+    </Page.Resources>
     <Grid Padding="32" RowSpacing="18">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
         <StackPanel Spacing="4"><ContentControl Style="{StaticResource PaddockHeaderAccentStyle}" /><TextBlock FontSize="32" FontWeight="SemiBold" Text="À vérifier" /><TextBlock Opacity="0.65" Text="Contrôlez chaque setup avant validation ou envoi" /></StackPanel>
@@ -48,6 +52,8 @@
                                             <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon VerticalAlignment="Center" FontSize="11" Foreground="#FFFFD18A" Glyph="&#xE823;" /><TextBlock VerticalAlignment="Center" Foreground="#FFFFD18A" FontWeight="SemiBold" Text="À vérifier" /></StackPanel>
                                         </Border>
                                     </StackPanel>
+                                    <TextBlock Text="{Binding CarRecognitionConflict}" TextWrapping="Wrap" Foreground="#FFFFD18A"
+                                               Visibility="{Binding CarRecognitionConflict, Converter={StaticResource NonEmptyTextVisibilityConverter}}" />
                                 </StackPanel>
                                 <Button Grid.Column="1" Tag="{Binding Id}" Content="Corriger" Style="{StaticResource GraySecondaryButtonStyle}" Click="OnCorrectOne" />
                                 <Button Grid.Column="2" Tag="{Binding Id}" Content="Valider" Style="{StaticResource BlueActionButtonStyle}" Click="OnValidateOne" />

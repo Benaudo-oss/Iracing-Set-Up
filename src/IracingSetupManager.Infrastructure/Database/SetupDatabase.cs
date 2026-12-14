@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 public sealed class SetupDatabase(ISetupDbContextFactory contextFactory)
 {
-    public const int CurrentSchemaVersion = 10;
+    public const int CurrentSchemaVersion = 11;
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
@@ -206,6 +206,10 @@ public sealed class SetupDatabase(ISetupDbContextFactory contextFactory)
             await RunMigrationAsync(context, 10,
                 () => EnsureSetupColumnAsync(context, "LastExportedAtUtc", "TEXT NULL", cancellationToken),
                 cancellationToken);
+        if (version < 11)
+            await RunMigrationAsync(context, 11,
+                () => EnsureProviderDirectorySchemaAsync(context, cancellationToken),
+                cancellationToken);
     }
 
     private static async Task RepairRequiredSchemaAsync(
@@ -213,6 +217,7 @@ public sealed class SetupDatabase(ISetupDbContextFactory contextFactory)
         CancellationToken cancellationToken)
     {
         await EnsureSetupColumnAsync(context, "LastExportedAtUtc", "TEXT NULL", cancellationToken);
+        await EnsureProviderDirectorySchemaAsync(context, cancellationToken);
         await EnsureSetupColumnAsync(context, "Week", "INTEGER NULL", cancellationToken);
         await EnsureSetupColumnAsync(context, "WeekKind", "TEXT NOT NULL DEFAULT 'Unknown'", cancellationToken);
         await context.Database.ExecuteSqlRawAsync(
@@ -226,6 +231,12 @@ public sealed class SetupDatabase(ISetupDbContextFactory contextFactory)
             cancellationToken);
         await EnsureMonitoredFileStateSchemaAsync(context, cancellationToken);
         await EnsureSetupSortKeySchemaAsync(context, cancellationToken);
+    }
+
+    private static async Task EnsureProviderDirectorySchemaAsync(SetupDbContext context, CancellationToken cancellationToken)
+    {
+        await EnsureSetupColumnAsync(context, "ProviderDirectoryFields", "INTEGER NOT NULL DEFAULT 0", cancellationToken);
+        await EnsureSetupColumnAsync(context, "CarRecognitionConflict", "TEXT NULL", cancellationToken);
     }
 
     private static async Task EnsureSetupSortKeySchemaAsync(

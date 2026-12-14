@@ -72,18 +72,20 @@ public sealed class SetupCorrectionService(
                 correction.Season ?? setup.Season,
                 correction.SetupType ?? setup.SetupType,
                 Week: correction.WeekKind.HasValue ? correction.Week : setup.Week,
-                WeekKind: correction.WeekKind ?? setup.WeekKind), cancellationToken, validateAllFields: false);
+                WeekKind: correction.WeekKind ?? setup.WeekKind), cancellationToken, validateAllFields: false,
+                resolveCarConflict: correction.Car is not null);
         }
     }
 
     public Task CorrectAsync(Guid setupId, SetupCorrection correction, CancellationToken cancellationToken = default) =>
-        CorrectAsync(setupId, correction, cancellationToken, validateAllFields: true);
+        CorrectAsync(setupId, correction, cancellationToken, validateAllFields: true, resolveCarConflict: true);
 
     private async Task CorrectAsync(
         Guid setupId,
         SetupCorrection correction,
         CancellationToken cancellationToken,
-        bool validateAllFields)
+        bool validateAllFields,
+        bool resolveCarConflict)
     {
         await using var context = contextFactory.Create();
         if (validateAllFields) await ValidateAsync(context, correction, cancellationToken);
@@ -114,6 +116,7 @@ public sealed class SetupCorrectionService(
             setup.Provider = correction.Provider;
             setup.Category = correction.Category;
             setup.Car = correction.Car;
+            if (resolveCarConflict) setup.CarRecognitionConflict = null;
             setup.Track = correction.Track;
             setup.TrackConfiguration = EmptyAsNull(correction.TrackConfiguration);
             setup.Season = EmptyAsNull(correction.Season);

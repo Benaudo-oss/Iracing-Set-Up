@@ -13,7 +13,7 @@ public sealed partial class SetupMetadataAnalyzer(
 
     private static readonly string[] SetupTypes =
         ["Endurance", "Aggressive", "Qualifying", "Quali", "Sprint", "Race", "Wet", "Safe"];
-    private static readonly IReadOnlyDictionary<string, (string Car, string Category)> GngGt3Brands =
+    private static readonly IReadOnlyDictionary<string, (string Car, string Category)> Gt3Brands =
         new Dictionary<string, (string, string)>(StringComparer.OrdinalIgnoreCase)
         {
             ["Acura"] = ("Acura NSX GT3 EVO 22", "GT3"),
@@ -90,6 +90,7 @@ public sealed partial class SetupMetadataAnalyzer(
             ["MustangGT4"] = ("Ford Mustang GT4", "GT4"),
             ["mclaren570sgt4"] = ("McLaren 570S GT4", "GT4"),
             ["570SGT4"] = ("McLaren 570S GT4", "GT4"),
+            ["570GT4"] = ("McLaren 570S GT4", "GT4"),
             ["mercedesamggt4"] = ("Mercedes-AMG GT4", "GT4"),
             ["AMGGT4"] = ("Mercedes-AMG GT4", "GT4"),
             ["MGT4"] = ("Mercedes-AMG GT4", "GT4"),
@@ -349,20 +350,65 @@ public sealed partial class SetupMetadataAnalyzer(
         .Order(StringComparer.CurrentCultureIgnoreCase)
         .ToArray();
 
-    public SetupMetadata Analyze(string filePath, SetupMetadata? defaults = null, SetupMetadata? archiveContext = null)
+    public SetupMetadata Analyze(string filePath, SetupMetadata? defaults = null, SetupMetadata? archiveContext = null) =>
+        Analyze(filePath, defaults, archiveContext, null);
+
+    internal sealed record ProviderDirectory(string Provider, string? Car, string? Category, string? Track, string? Configuration);
+
+    internal static ProviderDirectory? ReadProviderDirectory(string filePath, string? root, string? provider)
+    {
+        if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(provider)) return null;
+        var relative = Path.GetRelativePath(root, filePath);
+        if (Path.IsPathRooted(relative) || relative == ".." ||
+            relative.StartsWith("../", StringComparison.Ordinal) || relative.StartsWith(@"..\", StringComparison.Ordinal))
+            return null;
+
+        string? car = null, category = null, track = null, configuration = null;
+        var directory = Path.GetDirectoryName(relative) ?? "";
+        foreach (var folder in directory.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries).Reverse())
+        {
+            if (car is null && SetupCatalog.Cars.FirstOrDefault(item =>
+                item.DisplayName.Equals(folder, StringComparison.OrdinalIgnoreCase) ||
+                item.IracingFolder.Equals(folder, StringComparison.OrdinalIgnoreCase)) is { } definition)
+            {
+                car = definition.DisplayName;
+                category = definition.Category;
+                continue;
+            }
+            if (track is not null) continue;
+
+            var trackCandidate = ExactTrackAliases.GetValueOrDefault(folder)
+                ?? Tracks.GetValueOrDefault(folder) ?? folder;
+            var canonical = SetupCatalog.CanonicalizeTrack(trackCandidate);
+            if (!KnownTrackNames.Contains(canonical, StringComparer.OrdinalIgnoreCase)) continue;
+            track = canonical;
+            configuration = track.Equals("Nürburgring Combined", StringComparison.OrdinalIgnoreCase) ? "Combined" : null;
+        }
+
+        return new ProviderDirectory(SetupCatalog.CanonicalizeProvider(provider), car, category, track, configuration);
+    }
+
+    internal SetupMetadata Analyze(string filePath, SetupMetadata? defaults, SetupMetadata? archiveContext,
+        ProviderDirectory? directory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        var tokens = Tokenize(filePath);
+        var fileName = Path.GetFileNameWithoutExtension(filePath);
+        var namePath = directory is null ? filePath : Path.GetFileName(filePath);
+        var tokens = Tokenize(namePath);
         var trackTitanFolders = GetTrackTitanFolders(filePath);
 
-        var provider = SetupCatalog.CanonicalizeProvider(FindProvider(tokens) ?? defaults?.Provider ?? Unknown);
-        var learnedCar = recognitionAliases?.Find(RecognitionAliasKind.Car, Path.GetFileNameWithoutExtension(filePath));
+        var provider = directory?.Provider ?? SetupCatalog.CanonicalizeProvider(
+            FindProvider(Tokenize(fileName)) ?? EmptyAsNull(defaults?.Provider) ?? FindProvider(tokens) ?? Unknown);
+        var learnedCar = recognitionAliases?.Find(RecognitionAliasKind.Car, fileName);
         var learnedCarDefinition = SetupCatalog.Cars.FirstOrDefault(item =>
             item.DisplayName.Equals(learnedCar, StringComparison.OrdinalIgnoreCase));
-        var carMatch = learnedCarDefinition is null
-            ? FindCar(filePath, tokens, provider)
-            : (Car: learnedCarDefinition.DisplayName, Category: learnedCarDefinition.Category);
-        var detectedCategory = carMatch.Category ?? FindCategory(filePath, tokens);
+        var explicitCar = FindExplicitCar(fileName, tokens);
+        var carMatch = learnedCarDefinition is not null
+            ? (Car: learnedCarDefinition.DisplayName, Category: learnedCarDefinition.Category)
+            : directory?.Car is { } directoryCar
+                ? (Car: directoryCar, Category: directory.Category)
+                : explicitCar.Car is not null ? explicitCar : FindCarByBrand(fileName, tokens, provider);
+        var detectedCategory = carMatch.Category ?? FindCategory(namePath, tokens);
         var category = detectedCategory ?? EmptyAsNull(archiveContext?.Category) ?? defaults?.Category ?? Unknown;
         var archiveCar = category.Equals(archiveContext?.Category, StringComparison.OrdinalIgnoreCase)
             ? EmptyAsNull(archiveContext?.Car) : null;
@@ -370,13 +416,14 @@ public sealed partial class SetupMetadataAnalyzer(
         var car = carMatch.Car
             ?? archiveCar
             ?? EmptyAsNull(defaults?.Car)
+            ?? FindGoSetupsGt3Brand(filePath, provider, category)
             ?? InferOnlyCarForCategory(category)
             ?? Unknown;
         var trackTitanTrack = FindTrackTitanTrack(trackTitanFolders);
-        var catalogTrack = trackCatalog?.Find(filePath);
-        var track = trackTitanTrack
-            ?? recognitionAliases?.Find(RecognitionAliasKind.Track, Path.GetFileNameWithoutExtension(filePath))
-            ?? FindTrack(filePath, tokens)
+        var catalogTrack = trackCatalog?.Find(namePath);
+        var learnedTrack = recognitionAliases?.Find(RecognitionAliasKind.Track, fileName);
+        var track = trackTitanTrack ?? learnedTrack ?? directory?.Track
+            ?? FindTrack(namePath, tokens)
             ?? catalogTrack?.TrackName ?? EmptyAsNull(defaults?.Track) ?? Unknown;
         track = SetupCatalog.CanonicalizeTrack(track);
         var seasonMatch = tokens.Select(token => SeasonRegex().Match(token))
@@ -390,9 +437,18 @@ public sealed partial class SetupMetadataAnalyzer(
         var week = detectedWeek is { } knownWeek ? knownWeek.Number : weekFallback?.Week;
         var weekKind = detectedWeek?.Kind ?? weekFallback?.EffectiveWeekKind ?? SetupWeekKind.Unknown;
 
-        var trackConfiguration = FindTrackTitanConfiguration(trackTitanFolders, track)
-            ?? FindTrackConfiguration(filePath, tokens, track)
-            ?? catalogTrack?.Configuration ?? defaults?.TrackConfiguration;
+        var trackConfiguration = FindTrackTitanConfiguration(trackTitanFolders, track);
+        trackConfiguration ??= directory?.Track is not null && learnedTrack is null
+            ? directory.Configuration ?? FindTrackConfiguration(namePath, tokens, track)
+            : FindTrackConfiguration(namePath, tokens, track) ?? catalogTrack?.Configuration ?? defaults?.TrackConfiguration;
+
+        var directoryFields = directory is null ? ProviderDirectoryFields.None : ProviderDirectoryFields.Provider;
+        if (directory?.Car is not null) directoryFields |= ProviderDirectoryFields.Car;
+        if (directory?.Track is not null) directoryFields |= ProviderDirectoryFields.Track;
+        var conflict = learnedCarDefinition is null && directory?.Car is not null && explicitCar.Car is not null &&
+            !directory.Car.Equals(explicitCar.Car, StringComparison.OrdinalIgnoreCase)
+            ? $"Voiture différente : dossier « {directory.Car} », nom du fichier « {explicitCar.Car} »."
+            : null;
 
         return new SetupMetadata(
             provider,
@@ -403,7 +459,9 @@ public sealed partial class SetupMetadataAnalyzer(
             season,
             setupType.Equals("Quali", StringComparison.OrdinalIgnoreCase) ? "Qualifying" : setupType,
             week,
-            weekKind);
+            weekKind,
+            directoryFields,
+            conflict);
     }
 
     private static DetectedWeek? FindWeek(string filePath)
@@ -510,12 +568,9 @@ public sealed partial class SetupMetadataAnalyzer(
             [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar, '_', '-', '.', ' '],
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-    private static (string? Car, string? Category) FindCar(
-        string filePath,
-        IReadOnlyList<string> tokens,
-        string provider)
+    private static (string? Car, string? Category) FindExplicitCar(
+        string fileName, IReadOnlyList<string> tokens)
     {
-        var fileName = Path.GetFileNameWithoutExtension(filePath);
         var normalizedName = NormalizeAlias(fileName);
         var aliasMatch = Cars
             .Select(item => new { Alias = NormalizeAlias(item.Key), item.Value })
@@ -534,12 +589,15 @@ public sealed partial class SetupMetadataAnalyzer(
             return aliasMatch.Value;
         }
 
-        var exact = tokens.Select(token => Cars.GetValueOrDefault(token)).FirstOrDefault(match => match.Car is not null);
-        if (exact.Car is not null) return exact;
+        return tokens.Select(token => Cars.GetValueOrDefault(token)).FirstOrDefault(match => match.Car is not null);
+    }
 
+    private static (string? Car, string? Category) FindCarByBrand(string fileName, IReadOnlyList<string> tokens, string provider)
+    {
         if (provider.Equals("Grid & Go", StringComparison.OrdinalIgnoreCase) && tokens.Contains("963", StringComparer.Ordinal))
             return ("Porsche 963 GTP", "GTP");
 
+        var normalizedName = NormalizeAlias(fileName);
         var category = SetupCatalog.Categories
             .OrderByDescending(value => value.Length)
             .FirstOrDefault(value => normalizedName.Contains(NormalizeAlias(value), StringComparison.OrdinalIgnoreCase));
@@ -568,8 +626,29 @@ public sealed partial class SetupMetadataAnalyzer(
         if (!provider.Equals("Grid & Go", StringComparison.OrdinalIgnoreCase)) return (null, null);
 
         return tokens
-            .Select(token => GngGt3Brands.GetValueOrDefault(token))
+            .Select(token => Gt3Brands.GetValueOrDefault(token))
             .FirstOrDefault(match => match.Car is not null);
+    }
+
+    private static string? FindGoSetupsGt3Brand(string filePath, string provider, string category)
+    {
+        if (!provider.Equals("GO Setups", StringComparison.OrdinalIgnoreCase) ||
+            !category.Equals("GT3", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        var matches = Tokenize(Path.GetFileNameWithoutExtension(filePath))
+            .Select(token => token.ToUpperInvariant() switch
+            {
+                "PORK" => "Porsche",
+                "MACA" => "McLaren",
+                _ => token
+            })
+            .Select(token => Gt3Brands.GetValueOrDefault(token).Car)
+            .OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(2)
+            .ToArray();
+        return matches.Length == 1 ? matches[0] : null;
     }
 
     private static string? FindCategory(string filePath, IReadOnlyList<string> tokens)

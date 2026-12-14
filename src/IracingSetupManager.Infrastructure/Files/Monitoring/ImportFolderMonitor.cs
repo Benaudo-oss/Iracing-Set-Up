@@ -125,11 +125,12 @@ public sealed class ImportFolderMonitor(MonitoredFolderPolicy policy) : IDisposa
                 folder.Kind,
                 folder.Provider,
                 info.Length,
-                info.LastWriteTimeUtc.Ticks);
+                info.LastWriteTimeUtc.Ticks,
+                folder.Path);
         }
         catch (Exception exception) when (IsRecoverableFolderError(exception))
         {
-            return new DetectedImportFile(path, folder.Kind, folder.Provider);
+            return new DetectedImportFile(path, folder.Kind, folder.Provider, SourceRoot: folder.Path);
         }
     }
 

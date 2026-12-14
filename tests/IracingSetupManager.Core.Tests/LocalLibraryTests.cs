@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using IracingSetupManager.Core.Setups;
 using IracingSetupManager.Infrastructure.Database;
+using IracingSetupManager.Infrastructure.Database.Entities;
 using IracingSetupManager.Infrastructure.Files;
 using IracingSetupManager.Infrastructure.Files.Import;
 using IracingSetupManager.Infrastructure.Files.Monitoring;
@@ -96,6 +97,79 @@ public sealed class LocalLibraryTests
         Assert.Equal(SetupImportOutcome.Imported, restored.Outcome);
         Assert.Equal(SetupStatus.AVerifier, setup.Status);
         Assert.True(File.Exists(setup.ArchivePath));
+    }
+
+    [Fact]
+    public async Task ConfiguredProviderDirectoryWinsAndPreservesExplicitCarDisagreementForReview()
+    {
+        await using var environment = await LibraryTestEnvironment.CreateAsync();
+        var root = Path.Combine(environment.SourcePath, "Grid and Go");
+        var folder = Directory.CreateDirectory(Path.Combine(root, "Nürburgring Combined", "Porsche 911 Cup (992.2)"));
+        var source = Path.Combine(folder.FullName, "VRS_27S1_W01_M4GT3_Spa_R.sto");
+        await File.WriteAllTextAsync(source, "provider setup");
+        var defaults = new SetupMetadata("Grid & Go", "À identifier", "À identifier", "À identifier", null, null, "À identifier");
+
+        var result = Assert.Single(await environment.Service.ImportAsync(source, environment.ArchivePath,
+            SetupSourceKind.OfficialProviderApplication, defaults, providerRoot: root));
+        Assert.Equal(SetupImportOutcome.Imported, result.Outcome);
+        await new SetupMetadataRefreshService(environment.Factory, new SetupMetadataAnalyzer()).RefreshAsync();
+        var query = new SetupQueryService(environment.Factory);
+        var setup = Assert.Single(await query.GetToReviewAsync());
+        Assert.Equal("Grid & Go", setup.Provider);
+        Assert.Equal("PCUP", setup.Category);
+        Assert.Equal("Porsche 911 Cup (992.2)", setup.Car);
+        Assert.Equal("Nürburgring Combined", setup.Track);
+        Assert.Equal("Combined", setup.TrackConfiguration);
+        Assert.Equal("2027 S1", setup.Season);
+        Assert.Equal(1, setup.Week);
+        Assert.Contains("BMW M4 GT3", setup.CarRecognitionConflict);
+        Assert.Contains("Porsche 911 Cup (992.2)", setup.CarRecognitionConflict);
+        Assert.Contains(Path.Combine("Nürburgring Combined", "porsche9922cup", "Grid & Go"), result.ArchivePath);
+        Assert.Single((await query.GetPageAsync(new SetupPageRequest(0, 10, Identification: "À identifier"))).Items);
+        Assert.Empty((await query.GetPageAsync(new SetupPageRequest(0, 10, Identification: "Identifiés"))).Items);
+
+        await using (var context = environment.Factory.Create())
+        {
+            context.ApplicationSettings.Add(new ApplicationSettingEntity
+            {
+                Key = "ArchivePath", Value = environment.ArchivePath, UpdatedAtUtc = DateTimeOffset.UtcNow
+            });
+            await context.SaveChangesAsync();
+        }
+        var correction = new SetupCorrectionService(environment.Factory, new ArchivePathBuilder(),
+            new RecognitionAliasService(environment.Factory));
+        await correction.CorrectManyAsync([setup.Id], new SetupBatchCorrection(Week: 2, WeekKind: SetupWeekKind.Numeric));
+        Assert.NotNull(Assert.Single(await query.GetToReviewAsync()).CarRecognitionConflict);
+        await correction.CorrectAsync(setup.Id, new SetupCorrection(
+            "Grid & Go", "GT3", "Ford Mustang GT3", "Road America", null, "2027 S1", "Race"));
+        await new SetupMetadataRefreshService(environment.Factory, new SetupMetadataAnalyzer()).RefreshAsync();
+        var corrected = Assert.Single(await query.GetToReviewAsync());
+        Assert.Equal("Ford Mustang GT3", corrected.Car);
+        Assert.Equal("Road America", corrected.Track);
+        Assert.Null(corrected.CarRecognitionConflict);
+    }
+
+    [Theory]
+    [InlineData(SetupSourceKind.DownloadsFolder, true, "VRS", "Circuit de Spa-Francorchamps")]
+    [InlineData(SetupSourceKind.OfficialProviderApplication, false, "VRS", "Circuit de Spa-Francorchamps")]
+    [InlineData(SetupSourceKind.OfficialProviderApplication, true, "Grid & Go", "Nürburgring Combined")]
+    public async Task UntrustedDirectoriesAreNotAuthoritativeAndMissingCarFallsBackToFileName(
+        SetupSourceKind sourceKind, bool withinConfiguredRoot, string provider, string track)
+    {
+        await using var environment = await LibraryTestEnvironment.CreateAsync();
+        var root = Path.Combine(environment.SourcePath, "Grid and Go");
+        var actualRoot = withinConfiguredRoot ? root : root + "2";
+        var folder = Directory.CreateDirectory(Path.Combine(actualRoot, "Nürburgring Combined", "Misc"));
+        var source = Path.Combine(folder.FullName, "VRS_Spa_M4GT3_R.sto");
+        await File.WriteAllTextAsync(source, "provider setup");
+        var defaults = new SetupMetadata("Grid & Go", "À identifier", "À identifier", "À identifier", null, null, "À identifier");
+
+        await environment.Service.ImportAsync(source, environment.ArchivePath, sourceKind, defaults, providerRoot: root);
+        var setup = Assert.Single(await new SetupQueryService(environment.Factory).GetToReviewAsync());
+        Assert.Equal(provider, setup.Provider);
+        Assert.Equal(track, setup.Track);
+        Assert.Equal("BMW M4 GT3", setup.Car);
+        Assert.Null(setup.CarRecognitionConflict);
     }
 
     [Fact]

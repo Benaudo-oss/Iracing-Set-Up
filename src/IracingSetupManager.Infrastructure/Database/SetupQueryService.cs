@@ -308,10 +308,10 @@ public sealed class SetupQueryService(ISetupDbContextFactory contextFactory)
             var wantsUnidentified = identification == "À identifier";
             query = wantsUnidentified
                 ? query.Where(item =>
-                    item.Provider == Unidentified || item.Category == Unidentified || item.Car == Unidentified ||
+                    item.CarRecognitionConflict != null || item.Provider == Unidentified || item.Category == Unidentified || item.Car == Unidentified ||
                     item.Track == Unidentified || item.Season == null || item.Season == "" || item.Season == Unidentified)
                 : query.Where(item =>
-                    item.Provider != Unidentified && item.Category != Unidentified && item.Car != Unidentified &&
+                    item.CarRecognitionConflict == null && item.Provider != Unidentified && item.Category != Unidentified && item.Car != Unidentified &&
                     item.Track != Unidentified && item.Season != null && item.Season != "" && item.Season != Unidentified);
         }
 
