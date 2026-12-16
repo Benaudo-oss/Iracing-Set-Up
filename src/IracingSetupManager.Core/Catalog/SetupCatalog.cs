@@ -183,7 +183,7 @@ public static class SetupCatalog
         new("GTP", "Acura ARX-06 GTP", "acuraarx06gtp"),
         new("GTP", "Aston Martin Valkyrie AMR-LMH", "amvalkyriegtp"),
         new("GTP", "BMW M Hybrid V8", "bmwlmdh"),
-        new("GTP", "Cadillac V-Series.R GTP", "cadillacvseriesgtp"),
+        new("GTP", "Cadillac V-Series.R GTP", "cadillacvseriesrgtp"),
         new("GTP", "Ferrari 499P", "ferrari499p"),
         new("GTP", "Porsche 963 GTP", "porsche963gtp"),
         new("LMP2", "Dallara P217", "dallarap217"),

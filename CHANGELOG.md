@@ -5,6 +5,10 @@ utilise le versionnement sémantique.
 
 ## [Non publié]
 
+# 2.9.12.52
+
+- Correction du dossier iRacing de la Cadillac V-Series.R GTP : HYMO / Track Titan utilise désormais `cadillacvseriesrgtp`. L’ancien nom reste reconnu comme alias.
+
 # 2.9.12.51
 
 - Les alias génériques Lamborghini, dont `LamboGT3` et `LGT3`, reconnaissent la Temerario GT3.

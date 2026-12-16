@@ -65,6 +65,11 @@ public sealed class MonitoringAndPrivacyTests
             ["HYMO"], ["GTP"]));
 
         Assert.Equal(6, folders.Count);
+        var cadillacPath = Path.Combine(documents, "iRacing", "setups", "cadillacvseriesrgtp", "Track Titan");
+        var cadillacFolder = Assert.Single(folders, folder => folder.Path == cadillacPath);
+        Assert.Equal(cadillacPath, new MonitoredFolderPolicy(documents).Validate(cadillacFolder));
+        Assert.DoesNotContain(folders, folder => folder.Path.EndsWith(
+            Path.Combine("cadillacvseriesgtp", "Track Titan"), StringComparison.OrdinalIgnoreCase));
         Assert.Contains(folders, folder => folder.Path.EndsWith(
             Path.Combine("amvalkyriegtp", "Track Titan"),
             StringComparison.OrdinalIgnoreCase));

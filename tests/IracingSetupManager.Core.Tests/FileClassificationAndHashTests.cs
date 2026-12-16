@@ -219,6 +219,18 @@ public sealed class FileClassificationAndHashTests
         Assert.Equal(2, metadata.Week);
     }
 
+    [Fact]
+    public void CadillacUsesOfficialFolderWithoutLosingLegacyAlias()
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze("VRS_27S1_cadillacvseriesgtp_Spa_R.sto");
+
+        Assert.Equal("Cadillac V-Series.R GTP", metadata.Car);
+        Assert.Equal("GTP", metadata.Category);
+        Assert.Equal("cadillacvseriesrgtp", SetupMetadataAnalyzer.ResolveIracingFolderName(metadata.Car, []));
+        Assert.Equal("cadillacvseriesrgtp", SetupMetadataAnalyzer.ResolveIracingFolderName(
+            metadata.Car, ["cadillacvseriesgtp", "cadillacvseriesrgtp"]));
+    }
+
     public static TheoryData<string, string, string> OfficialIracingCarFolders => new()
     {
         { "GT3", "Acura NSX GT3 EVO 22", "acuransxevo22gt3" },
@@ -247,7 +259,7 @@ public sealed class FileClassificationAndHashTests
         { "GTP", "Acura ARX-06 GTP", "acuraarx06gtp" },
         { "GTP", "Aston Martin Valkyrie AMR-LMH", "amvalkyriegtp" },
         { "GTP", "BMW M Hybrid V8", "bmwlmdh" },
-        { "GTP", "Cadillac V-Series.R GTP", "cadillacvseriesgtp" },
+        { "GTP", "Cadillac V-Series.R GTP", "cadillacvseriesrgtp" },
         { "GTP", "Porsche 963 GTP", "porsche963gtp" },
         { "GTP", "Ferrari 499P", "ferrari499p" },
         { "LMP2", "Dallara P217", "dallarap217" },

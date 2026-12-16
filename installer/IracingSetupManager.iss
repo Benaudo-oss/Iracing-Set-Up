@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "2.9.12.51"
+  #define AppVersion "2.9.12.52"
 #endif
 #ifndef PublishDir
   #define PublishDir "..\artifacts\publish\win-x64"
