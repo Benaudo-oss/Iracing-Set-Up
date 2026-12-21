@@ -5,6 +5,14 @@ utilise le versionnement sémantique.
 
 ## [Non publié]
 
+# 2.10.0.0
+
+Cette version mineure reprend les nouveautés de la 2.9.12.54, qui reste disponible telle quelle.
+
+- **Synchronisation** : catégories TCR, Caterham et Monoplace ; reconnaissance des dossiers `Grid and Go` dans Téléchargements et nouveaux alias de circuits, dont `Petersburg` et les variantes de Paul Ricard.
+- **Monoplaces** : reconnaissance des F3, SFL et SF23 ; copie des setups SF23 communs vers les dossiers Honda et Toyota.
+- **Copie G61** : les fichiers strictement identiques déjà présents sortent de la liste « À copier ». Si les contenus diffèrent, il reste possible de conserver les deux.
+
 # 2.9.12.54
 
 - Synchronisation : catégories TCR, Caterham et Monoplace. Reconnaissance de l’Elantra, de la MX-5, de la GR86 et de la BMW M2 Racing dans TCR ; le sigle PCC seul ne suffit pas à identifier la voiture.
