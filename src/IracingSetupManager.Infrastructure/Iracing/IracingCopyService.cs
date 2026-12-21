@@ -22,7 +22,8 @@ public enum IracingConflictKind
     None,
     IdenticalContent,
     DifferentContent,
-    DestinationUnreadable
+    DestinationUnreadable,
+    SharedDestination
 }
 
 public enum IracingCopyTarget
@@ -43,7 +44,7 @@ public sealed record IracingCopyPlanItem(
     IracingConflictChoice ConflictChoice = IracingConflictChoice.None,
     IracingConflictKind ConflictKind = IracingConflictKind.None);
 
-public sealed record IracingCopyResult(int Copied, int Skipped);
+public sealed record IracingCopyResult(int Copied, int Skipped, int AlreadyPresent = 0);
 public sealed record SetupWeekChoice(int? Week, SetupWeekKind Kind)
 {
     public static SetupWeekChoice Numeric(int week) => new(week, SetupWeekKind.Numeric);
@@ -108,7 +109,8 @@ public sealed class IracingCopyService(
         }
         if (weekMetadataChanged) await context.SaveChangesAsync(cancellationToken);
 
-        return setups.Select(setup =>
+        var plannedDestinations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return setups.SelectMany(setup =>
         {
             var isTeamCopy = !string.IsNullOrWhiteSpace(teamName);
             var week = setup.Week ?? ReadWeek(setup.OriginalFileName);
@@ -120,8 +122,9 @@ public sealed class IracingCopyService(
                 weekKind = SetupWeekKind.Numeric;
             }
 
-            var carFolder = SetupMetadataAnalyzer.ResolveIracingFolderName(setup.Car, availableCarFolders)
-                ?? SanitizeSegment(setup.Car);
+            var destinationCars = setup.Car.Equals(SetupCatalog.SharedSf23Name, StringComparison.OrdinalIgnoreCase)
+                ? new[] { "Super Formula SF23 - Honda", "Super Formula SF23 - Toyota" }
+                : new[] { setup.Car };
             var season = SanitizeSegment(setup.Season ?? "Saison inconnue").Replace(' ', '_');
             var weekFolder = weekKind switch
             {
@@ -140,23 +143,22 @@ public sealed class IracingCopyService(
                 "Week" => weekFolder,
                 _ => throw new InvalidOperationException("L’arborescence de copie iRacing est invalide.")
             });
-            var fixedSegments = !isTeamCopy
-                ? new[] { root, carFolder, "Garage 61" }
-                : new[] { root, carFolder, $"Garage 61 - {SanitizeSegment(teamName!)}" };
-            var destination = SecurePath.EnsureChildOf(
-                Path.Combine([.. fixedSegments, .. dynamicSegments, setup.OriginalFileName]),
-                root);
-            var conflictKind = GetConflictKind(setup.ArchivePath, destination);
-            return new IracingCopyPlanItem(
-                setup.Id,
-                setup.OriginalFileName,
-                setup.Car,
-                setup.ArchivePath,
-                destination,
-                week,
-                weekKind,
-                conflictKind != IracingConflictKind.None,
-                ConflictKind: conflictKind);
+            return destinationCars.Select(car =>
+            {
+                var carFolder = SetupMetadataAnalyzer.ResolveIracingFolderName(car, availableCarFolders)
+                    ?? SanitizeSegment(car);
+                var g61Folder = isTeamCopy ? $"Garage 61 - {SanitizeSegment(teamName!)}" : "Garage 61";
+                var destination = SecurePath.EnsureChildOf(
+                    Path.Combine([root, carFolder, g61Folder, .. dynamicSegments, setup.OriginalFileName]),
+                    root);
+                var conflictKind = GetConflictKind(setup.ArchivePath, destination);
+                if (!plannedDestinations.Add(destination) && conflictKind == IracingConflictKind.None)
+                    conflictKind = IracingConflictKind.SharedDestination;
+                return new IracingCopyPlanItem(setup.Id, setup.OriginalFileName, car, setup.ArchivePath,
+                    destination, week, weekKind,
+                    conflictKind is not (IracingConflictKind.None or IracingConflictKind.IdenticalContent),
+                    ConflictKind: conflictKind);
+            });
         }).ToList();
     }
 
@@ -182,6 +184,7 @@ public sealed class IracingCopyService(
         }
 
         var planIds = plan.Select(item => item.SetupId).Distinct().ToArray();
+        HashSet<Guid> sharedSf23;
         await using (var context = contextFactory.Create())
         {
             var validatedSetups = await context.Setups.AsNoTracking()
@@ -196,14 +199,35 @@ public sealed class IracingCopyService(
             {
                 throw new InvalidOperationException("La voiture doit être identifiée avant la copie vers iRacing.");
             }
+            sharedSf23 = validatedSetups.Where(item => item.Car == SetupCatalog.SharedSf23Name)
+                .Select(item => item.Id).ToHashSet();
         }
 
         var copied = 0;
         var skipped = 0;
+        var alreadyPresent = 0;
+        var completedSf23 = new Dictionary<Guid, HashSet<string>>();
+        bool IsSetupComplete(IracingCopyPlanItem item)
+        {
+            if (!sharedSf23.Contains(item.SetupId)) return true;
+            if (!completedSf23.TryGetValue(item.SetupId, out var destinations))
+                completedSf23[item.SetupId] = destinations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            return destinations.Add(item.DestinationPath) && destinations.Count == 2;
+        }
+
         foreach (var item in plan)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (item.HasConflict && item.ConflictChoice == IracingConflictChoice.Skip)
+            var actualConflict = GetConflictKind(item.SourcePath, item.DestinationPath);
+            if (actualConflict == IracingConflictKind.IdenticalContent)
+            {
+                if (IsSetupComplete(item))
+                    await RecordCopySuccessAsync(item.SetupId, target, CancellationToken.None, alreadyPresent: true);
+                alreadyPresent++;
+                continue;
+            }
+
+            if (item.ConflictChoice == IracingConflictChoice.Skip)
             {
                 skipped++;
                 continue;
@@ -214,15 +238,19 @@ public sealed class IracingCopyService(
                 throw new FileNotFoundException("Le fichier original est absent de l’archive.", item.SourcePath);
             }
 
-            var destination = item.HasConflict
-                ? FindAvailablePath(item.DestinationPath)
-                : item.DestinationPath;
+            if (actualConflict != IracingConflictKind.None && item.ConflictChoice != IracingConflictChoice.KeepBoth)
+                throw new IOException("Un fichier différent existe à la destination. Actualisez l’aperçu pour choisir comment le traiter.");
+
+            var destination = actualConflict == IracingConflictKind.None
+                ? item.DestinationPath
+                : FindAvailablePath(item.DestinationPath);
             await atomicFiles.CopyAsync(item.SourcePath, destination, cancellationToken);
             try
             {
                 // Once the destination has been published atomically, its success must be
                 // persisted even if the user requests cancellation before the next file.
-                await RecordCopySuccessAsync(item.SetupId, target, CancellationToken.None);
+                if (IsSetupComplete(item))
+                    await RecordCopySuccessAsync(item.SetupId, target, CancellationToken.None);
             }
             catch
             {
@@ -232,13 +260,14 @@ public sealed class IracingCopyService(
             copied++;
         }
 
-        return new IracingCopyResult(copied, skipped);
+        return new IracingCopyResult(copied, skipped, alreadyPresent);
     }
 
     private async Task RecordCopySuccessAsync(
         Guid setupId,
         IracingCopyTarget target,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool alreadyPresent = false)
     {
         await using var context = contextFactory.Create();
         var setup = await context.Setups.SingleOrDefaultAsync(
@@ -261,9 +290,9 @@ public sealed class IracingCopyService(
         {
             SetupId = setup.Id,
             OriginalFileName = setup.OriginalFileName,
-            ChangeType = target == IracingCopyTarget.Team
-                ? "Copie vers iRacing Team"
-                : "Copie vers iRacing",
+            ChangeType = alreadyPresent
+                ? target == IracingCopyTarget.Team ? "Déjà présent dans G61 Team" : "Déjà présent dans G61 Perso"
+                : target == IracingCopyTarget.Team ? "Copie vers iRacing Team" : "Copie vers iRacing",
             ChangedAtUtc = copiedAt
         });
         await context.SaveChangesAsync(cancellationToken);

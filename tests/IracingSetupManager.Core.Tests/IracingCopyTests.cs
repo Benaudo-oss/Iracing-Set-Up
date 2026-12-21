@@ -10,6 +10,36 @@ namespace IracingSetupManager.Core.Tests;
 
 public sealed class IracingCopyTests
 {
+    [Theory]
+    [InlineData(null)]
+    [InlineData("BENAUDO Racing")]
+    public async Task SharedSf23CopiesToHondaAndToyotaFromOneSetup(string? teamName)
+    {
+        await using var environment = await TestEnvironment.CreateAsync();
+        await using (var context = environment.Factory.Create())
+        {
+            var setup = (await context.Setups.FindAsync(environment.ValidatedId))!;
+            setup.Car = "Super Formula SF23";
+            setup.Category = "MONOPLACE";
+            await context.SaveChangesAsync();
+        }
+
+        var plan = await environment.Service.CreatePlanAsync(
+            [environment.ValidatedId], environment.Target,
+            new Dictionary<Guid, int> { [environment.ValidatedId] = 7 }, teamName: teamName);
+        Assert.Equal(2, plan.Count);
+        Assert.All(plan, item => Assert.Equal(environment.ValidatedId, item.SetupId));
+        var g61 = teamName is null ? "Garage 61" : $"Garage 61 - {teamName}";
+        Assert.Contains(plan, item => item.DestinationPath.StartsWith(Path.Combine(environment.Target, "superformulasf23 honda", g61)));
+        Assert.Contains(plan, item => item.DestinationPath.StartsWith(Path.Combine(environment.Target, "superformulasf23 toyota", g61)));
+
+        var result = await environment.Service.ExecuteAsync(plan, true,
+            teamName is null ? IracingCopyTarget.Personal : IracingCopyTarget.Team);
+        Assert.Equal(2, result.Copied);
+        Assert.All(plan, item => Assert.True(File.Exists(item.DestinationPath)));
+        Assert.True(File.Exists(environment.Source));
+    }
+
     [Fact]
     public async Task PreviewContainsOnlyValidatedSetups()
     {
@@ -118,6 +148,34 @@ public sealed class IracingCopyTests
     }
 
     [Fact]
+    public async Task DifferentSetupsWithTheSamePlannedDestinationCanBothBeKept()
+    {
+        await using var environment = await TestEnvironment.CreateAsync();
+        var secondId = await environment.AddValidatedAsync("other-source.sto", "different setup");
+        await using (var context = environment.Factory.Create())
+        {
+            var second = (await context.Setups.FindAsync(secondId))!;
+            second.OriginalFileName = "race.sto";
+            await context.SaveChangesAsync();
+        }
+        var plan = await environment.Service.CreatePlanAsync(
+            [environment.ValidatedId, secondId], environment.Target,
+            new Dictionary<Guid, int> { [environment.ValidatedId] = 7, [secondId] = 7 },
+            teamName: "BENAUDO Racing");
+        Assert.Equal(2, plan.Count);
+        Assert.Equal(plan[0].DestinationPath, plan[1].DestinationPath);
+        var conflict = Assert.Single(plan, item => item.HasConflict);
+        Assert.Equal(IracingConflictKind.SharedDestination, conflict.ConflictKind);
+        var result = await environment.Service.ExecuteAsync(
+            plan.Select(item => item.HasConflict ? item with { ConflictChoice = IracingConflictChoice.KeepBoth } : item).ToArray(),
+            true, IracingCopyTarget.Team);
+        Assert.Equal(2, result.Copied);
+        var files = Directory.GetFiles(Path.GetDirectoryName(conflict.DestinationPath)!);
+        Assert.Equal(new[] { "different setup", "original" },
+            files.Select(File.ReadAllText).Order(StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
     public async Task ConflictIdentifiesStrictlyIdenticalContent()
     {
         await using var environment = await TestEnvironment.CreateAsync();
@@ -131,8 +189,15 @@ public sealed class IracingCopyTests
             [environment.ValidatedId], environment.Target,
             new Dictionary<Guid, int> { [environment.ValidatedId] = 7 });
 
-        Assert.True(plan[0].HasConflict);
+        Assert.False(plan[0].HasConflict);
         Assert.Equal(IracingConflictKind.IdenticalContent, plan[0].ConflictKind);
+        var result = await environment.Service.ExecuteAsync(plan, true);
+        Assert.Equal(0, result.Copied);
+        Assert.Equal(1, result.AlreadyPresent);
+        Assert.Single(Directory.GetFiles(Path.GetDirectoryName(plan[0].DestinationPath)!));
+        var remaining = await new SetupQueryService(environment.Factory)
+            .GetPageAsync(new SetupPageRequest(0, 10, ValidatedOnly: true, CopyState: "À copier"));
+        Assert.DoesNotContain(remaining.Items, item => item.Id == environment.ValidatedId);
     }
 
     [Fact]

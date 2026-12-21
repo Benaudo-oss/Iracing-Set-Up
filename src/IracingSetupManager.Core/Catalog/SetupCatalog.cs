@@ -6,6 +6,8 @@ public sealed record CarDefinition(string Category, string DisplayName, string I
 
 public static class SetupCatalog
 {
+    public const string SharedSf23Name = "Super Formula SF23";
+
     private static readonly IReadOnlyDictionary<string, string> ProviderAliases =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -123,6 +125,7 @@ public static class SetupCatalog
             ["oranparkraceway"] = "Oran Park Raceway",
             ["motorsportarenaoschersleben"] = "Motorsport Arena Oschersleben",
             ["oultonparkcircuit"] = "Oulton Park Circuit",
+            ["oultenpark"] = "Oulton Park Circuit",
             ["rudskogenmotorsenter"] = "Rudskogen Motorsenter",
             ["sebringinternationalraceway"] = "Sebring International Raceway",
             ["silverstonecircuit"] = "Silverstone Circuit",
@@ -149,6 +152,7 @@ public static class SetupCatalog
             ["canadian"] = "Canadian Tire Motorsport Park",
             ["portland"] = "Portland International Raceway",
             ["paulricard"] = "Circuit Paul Ricard",
+            ["paulrichard"] = "Circuit Paul Ricard",
             ["circuitpaulricard"] = "Circuit Paul Ricard",
             ["lecastellet"] = "Circuit Paul Ricard",
             ["winchester"] = "Winchester Speedway",
@@ -167,7 +171,7 @@ public static class SetupCatalog
     ];
 
     public static IReadOnlyList<string> Categories { get; } =
-        ["GT3", "GT4", "GTE", "LMP2", "LMP3", "GTP", "PCUP"];
+        ["GT3", "GT4", "GTE", "LMP2", "LMP3", "GTP", "PCUP", "TCR", "CATERHAM", "MONOPLACE"];
 
     public static IReadOnlyList<CarDefinition> Cars { get; } =
     [
@@ -202,7 +206,16 @@ public static class SetupCatalog
         new("GTP", "Porsche 963 GTP", "porsche963gtp"),
         new("LMP2", "Dallara P217", "dallarap217"),
         new("LMP3", "Ligier JS P320", "ligierjsp320"),
-        new("PCUP", "Porsche 911 Cup (992.2)", "porsche9922cup")
+        new("PCUP", "Porsche 911 Cup (992.2)", "porsche9922cup"),
+        new("TCR", "Hyundai Elantra N TCR", "hyundaielantracn7"),
+        new("CATERHAM", "Caterham 420R", "caterham caterham420r"),
+        new("TCR", "Global Mazda MX-5 Cup", "mx5 mx52016"),
+        new("TCR", "Toyota GR86", "toyotagr86"),
+        new("TCR", "BMW M2 Racing (G87)", "bmwm2g87"),
+        new("MONOPLACE", "Dallara F3", "dallaraf3"),
+        new("MONOPLACE", "Super Formula Lights", "superformulalights324"),
+        new("MONOPLACE", "Super Formula SF23 - Honda", "superformulasf23 honda"),
+        new("MONOPLACE", "Super Formula SF23 - Toyota", "superformulasf23 toyota")
     ];
 
     public static IReadOnlyList<string> ProviderNames { get; } = Providers.Select(item => item.Name).ToArray();

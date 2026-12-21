@@ -162,7 +162,29 @@ public sealed partial class SetupMetadataAnalyzer(
             ["992.2Cup"] = ("Porsche 911 Cup (992.2)", "PCUP"),
             ["9922Cup"] = ("Porsche 911 Cup (992.2)", "PCUP"),
             ["PC992.2"] = ("Porsche 911 Cup (992.2)", "PCUP"),
-            ["PCUP"] = ("Porsche 911 Cup (992.2)", "PCUP")
+            ["PCUP"] = ("Porsche 911 Cup (992.2)", "PCUP"),
+            ["hyundaielantracn7"] = ("Hyundai Elantra N TCR", "TCR"),
+            ["Elantra"] = ("Hyundai Elantra N TCR", "TCR"),
+            ["caterham caterham420r"] = ("Caterham 420R", "CATERHAM"),
+            ["Caterham420R"] = ("Caterham 420R", "CATERHAM"),
+            ["mx5 mx52016"] = ("Global Mazda MX-5 Cup", "TCR"),
+            ["Mx5"] = ("Global Mazda MX-5 Cup", "TCR"),
+            ["toyotagr86"] = ("Toyota GR86", "TCR"),
+            ["GR86"] = ("Toyota GR86", "TCR"),
+            ["bmwm2g87"] = ("BMW M2 Racing (G87)", "TCR"),
+            ["M2G87"] = ("BMW M2 Racing (G87)", "TCR"),
+            ["M2Racing"] = ("BMW M2 Racing (G87)", "TCR"),
+            ["dallaraf3"] = ("Dallara F3", "MONOPLACE"),
+            ["F3"] = ("Dallara F3", "MONOPLACE"),
+            ["superformulalights324"] = ("Super Formula Lights", "MONOPLACE"),
+            ["SuperFormulaLights"] = ("Super Formula Lights", "MONOPLACE"),
+            ["SFL"] = ("Super Formula Lights", "MONOPLACE"),
+            ["superformulasf23 honda"] = ("Super Formula SF23 - Honda", "MONOPLACE"),
+            ["SF23Honda"] = ("Super Formula SF23 - Honda", "MONOPLACE"),
+            ["HondaSF23"] = ("Super Formula SF23 - Honda", "MONOPLACE"),
+            ["superformulasf23 toyota"] = ("Super Formula SF23 - Toyota", "MONOPLACE"),
+            ["SF23Toyota"] = ("Super Formula SF23 - Toyota", "MONOPLACE"),
+            ["ToyotaSF23"] = ("Super Formula SF23 - Toyota", "MONOPLACE")
         };
 
     private static readonly IReadOnlyDictionary<string, string> LegacyCarNames =
@@ -204,7 +226,8 @@ public sealed partial class SetupMetadataAnalyzer(
             if (existing is not null) return existing;
         }
 
-        return aliases.FirstOrDefault(alias => alias.All(character => char.IsLetterOrDigit(character)));
+        return catalogCar?.IracingFolder
+            ?? aliases.FirstOrDefault(alias => alias.All(character => char.IsLetterOrDigit(character)));
     }
 
     public static string? ResolveKnownTrackName(string alias)
@@ -313,6 +336,7 @@ public sealed partial class SetupMetadataAnalyzer(
             ["Oschersleben"] = "Motorsport Arena Oschersleben",
             ["Oulton"] = "Oulton Park Circuit",
             ["OultonPark"] = "Oulton Park Circuit",
+            ["OultenPark"] = "Oulton Park Circuit",
             ["Rudskogen"] = "Rudskogen Motorsenter",
             ["Sebring"] = "Sebring International Raceway",
             ["Silverstone"] = "Silverstone Circuit",
@@ -331,11 +355,13 @@ public sealed partial class SetupMetadataAnalyzer(
             ["WatkinsGlen"] = "Watkins Glen",
             ["Mexico"] = "Mexique",
             ["StPete"] = "Saint-Pétersbourg",
+            ["Petersburg"] = "Saint-Pétersbourg",
             ["Adelaide"] = "Adelaide",
             ["TheBend"] = "The Bend",
             ["Mosport"] = "Canadian Tire Motorsport Park",
             ["PortlandInternationalRaceway"] = "Portland International Raceway",
             ["PaulRicard"] = "Circuit Paul Ricard",
+            ["PaulRichard"] = "Circuit Paul Ricard",
             ["LeCastellet"] = "Circuit Paul Ricard",
             ["WinchesterSpeedway"] = "Winchester Speedway"
         };
@@ -411,7 +437,8 @@ public sealed partial class SetupMetadataAnalyzer(
         var trackTitanFolders = GetTrackTitanFolders(filePath, out var trackTitanCar);
 
         var provider = directory?.Provider ?? SetupCatalog.CanonicalizeProvider(
-            FindProvider(Tokenize(fileName)) ?? EmptyAsNull(defaults?.Provider) ?? FindProvider(tokens) ?? Unknown);
+            FindProvider(Tokenize(fileName)) ?? EmptyAsNull(defaults?.Provider)
+            ?? FindGridAndGoFolder(filePath) ?? FindProvider(tokens) ?? Unknown);
         var learnedCar = recognitionAliases?.Find(RecognitionAliasKind.Car, fileName);
         var learnedCarDefinition = SetupCatalog.Cars.FirstOrDefault(item =>
             item.DisplayName.Equals(learnedCar, StringComparison.OrdinalIgnoreCase));
@@ -636,6 +663,17 @@ public sealed partial class SetupMetadataAnalyzer(
         var category = SetupCatalog.Categories
             .OrderByDescending(value => value.Length)
             .FirstOrDefault(value => normalizedName.Contains(NormalizeAlias(value), StringComparison.OrdinalIgnoreCase));
+        if ((category == "TCR" || tokens.Contains("PCC", StringComparer.OrdinalIgnoreCase)) &&
+            Tokenize(fileName).Contains("M2", StringComparer.OrdinalIgnoreCase) &&
+            !NormalizeAlias(fileName).Contains("m2cs", StringComparison.Ordinal))
+            return Cars["bmwm2g87"];
+
+        if (tokens.Contains("SF23", StringComparer.OrdinalIgnoreCase))
+            return (SetupCatalog.SharedSf23Name, "MONOPLACE");
+
+        if (tokens.Contains("PCC", StringComparer.OrdinalIgnoreCase) ||
+            category is "TCR" or "CATERHAM" or "MONOPLACE")
+            return (null, null);
         if (category is null) return FindGngGt3Brand(tokens, provider);
 
         var catalogMatches = SetupCatalog.Cars
@@ -690,6 +728,8 @@ public sealed partial class SetupMetadataAnalyzer(
     {
         var exact = FindKnown(tokens, SetupCatalog.Categories);
         if (exact is not null) return exact;
+        if (tokens.Contains("SF23", StringComparer.OrdinalIgnoreCase)) return "MONOPLACE";
+        if (tokens.Contains("PCC", StringComparer.OrdinalIgnoreCase)) return "TCR";
 
         var normalizedName = NormalizeAlias(Path.GetFileNameWithoutExtension(filePath));
         return SetupCatalog.Categories
@@ -700,7 +740,9 @@ public sealed partial class SetupMetadataAnalyzer(
 
     private static string? InferOnlyCarForCategory(string category)
     {
-        if (category.Equals(Unknown, StringComparison.OrdinalIgnoreCase)) return null;
+        if (category.Equals(Unknown, StringComparison.OrdinalIgnoreCase) ||
+            category.Equals("TCR", StringComparison.OrdinalIgnoreCase) ||
+            category.Equals("CATERHAM", StringComparison.OrdinalIgnoreCase)) return null;
 
         var matches = SetupCatalog.Cars
             .Where(car => car.Category.Equals(category, StringComparison.OrdinalIgnoreCase))
@@ -808,6 +850,16 @@ public sealed partial class SetupMetadataAnalyzer(
 
     private static string NormalizeAlias(string value) =>
         Regex.Replace(value, "[^a-z0-9]", string.Empty, RegexOptions.IgnoreCase).ToLowerInvariant();
+
+    private static string? FindGridAndGoFolder(string filePath)
+    {
+        var folders = Path.GetDirectoryName(filePath)?.Split(
+            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return folders?.Any(folder =>
+            folder.Equals("Grid and Go", StringComparison.OrdinalIgnoreCase) ||
+            folder.Equals("Grid & Go", StringComparison.OrdinalIgnoreCase)) == true ? "Grid & Go" : null;
+    }
 
     private static string? FindProvider(IEnumerable<string> tokens)
     {

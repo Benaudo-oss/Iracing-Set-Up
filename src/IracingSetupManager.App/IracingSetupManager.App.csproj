@@ -12,9 +12,9 @@
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <WindowsAppSDKSelfContained Condition="'$(RuntimeIdentifier)' != ''">true</WindowsAppSDKSelfContained>
     <SatelliteResourceLanguages>fr-FR</SatelliteResourceLanguages>
-    <Version>2.9.12.53</Version>
-    <AssemblyVersion>2.9.12.53</AssemblyVersion>
-    <FileVersion>2.9.12.53</FileVersion>
+    <Version>2.9.12.54</Version>
+    <AssemblyVersion>2.9.12.54</AssemblyVersion>
+    <FileVersion>2.9.12.54</FileVersion>
   </PropertyGroup>
   <ItemGroup>
     <Content Include="Assets\AppLogo.ico" CopyToOutputDirectory="PreserveNewest" />

@@ -243,7 +243,7 @@ public sealed partial class IracingCopyPage : Page
         if (unknownIds.Count > 0)
         {
             var description = unknownIds.Count == 1
-                ? plan.Single(item => unknownIds.Contains(item.SetupId)).OriginalFileName
+                ? plan.First(item => unknownIds.Contains(item.SetupId)).OriginalFileName
                 : $"{unknownIds.Count} setups avec une Week inconnue";
             var choice = await AskWeekAsync(description);
             if (choice is null)
@@ -310,8 +310,9 @@ public sealed partial class IracingCopyPage : Page
                 DefaultButton = ContentDialogButton.Close
             };
             if (await unresolvedDialog.ApplyActionStyles().ShowAsync() != ContentDialogResult.Primary) return;
-            var unresolvedIds = unresolvedConflicts.Select(item => item.SetupId).ToHashSet();
-            plan = plan.Select(item => unresolvedIds.Contains(item.SetupId)
+            var unresolvedDestinations = unresolvedConflicts.Select(item => item.DestinationPath)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            plan = plan.Select(item => unresolvedDestinations.Contains(item.DestinationPath)
                 ? item with { ConflictChoice = IracingConflictChoice.Skip }
                 : item).ToList();
         }
@@ -320,7 +321,8 @@ public sealed partial class IracingCopyPage : Page
         {
             XamlRoot = XamlRoot,
             Title = isTeam ? "Confirmer la copie vers G61 Team" : "Confirmer la copie vers G61 Perso",
-            Content = $"{plan.Count(item => !item.HasConflict || item.ConflictChoice != IracingConflictChoice.Skip)} fichier(s) seront copiés. Les originaux resteront dans l’archive.",
+            Content = $"{plan.Count(item => item.ConflictKind != IracingConflictKind.IdenticalContent && item.ConflictChoice != IracingConflictChoice.Skip)} fichier(s) à copier, " +
+                      $"{plan.Count(item => item.ConflictKind == IracingConflictKind.IdenticalContent)} déjà présent(s) à vérifier. Les originaux resteront dans l’archive.",
             PrimaryButtonText = "Copier",
             CloseButtonText = "Annuler",
             DefaultButton = ContentDialogButton.Close
@@ -334,11 +336,13 @@ public sealed partial class IracingCopyPage : Page
                 confirmed: true,
                 target: isTeam ? IracingCopyTarget.Team : IracingCopyTarget.Personal);
             await LoadValidatedAsync();
-            Show($"Copie terminée : {result.Copied} copié(s), {result.Skipped} ignoré(s).", InfoBarSeverity.Success);
+            Show($"Copie terminée : {result.Copied} copié(s), {result.AlreadyPresent} déjà présent(s), {result.Skipped} ignoré(s).", InfoBarSeverity.Success);
         }
         catch (Exception exception)
         {
-            Show(exception.Message, InfoBarSeverity.Error);
+            try { await LoadValidatedAsync(); }
+            catch { Show($"Copie interrompue : {exception.Message} La liste n’a pas pu être actualisée.", InfoBarSeverity.Error); return; }
+            Show($"Copie interrompue : {exception.Message}", InfoBarSeverity.Error);
         }
     }
 
@@ -631,7 +635,7 @@ public sealed partial class IracingCopyPage : Page
         public bool HasConflict => Plan?.HasConflict == true;
         public Visibility ConflictVisibility => HasConflict ? Visibility.Visible : Visibility.Collapsed;
         public string CopyDescription => Plan is not null
-            ? HasConflict
+            ? HasConflict || Plan.ConflictKind == IracingConflictKind.IdenticalContent
                 ? $"{ConflictReason}\nDestination : {Plan.DestinationPath}"
                 : Plan.DestinationPath
             : IsCopied
@@ -639,8 +643,9 @@ public sealed partial class IracingCopyPage : Page
                 : "Sélectionnable pour l’aperçu";
         public string ConflictReason => Plan?.ConflictKind switch
         {
-            IracingConflictKind.IdenticalContent => "Même nom, fichier strictement identique",
+            IracingConflictKind.IdenticalContent => "Déjà présent — fichier strictement identique",
             IracingConflictKind.DifferentContent => "Même nom, contenu différent",
+            IracingConflictKind.SharedDestination => "Deux fichiers du lot visent la même destination",
             IracingConflictKind.DestinationUnreadable => "Même nom, fichier existant impossible à comparer",
             _ => "Aucun conflit"
         };

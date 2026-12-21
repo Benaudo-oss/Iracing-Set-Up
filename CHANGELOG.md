@@ -5,6 +5,13 @@ utilise le versionnement sémantique.
 
 ## [Non publié]
 
+# 2.9.12.54
+
+- Synchronisation : catégories TCR, Caterham et Monoplace. Reconnaissance de l’Elantra, de la MX-5, de la GR86 et de la BMW M2 Racing dans TCR ; le sigle PCC seul ne suffit pas à identifier la voiture.
+- Reconnaissance du dossier `Grid and Go` dans Téléchargements et ajout des alias de circuits `Petersburg` et Paul Ricard.
+- Monoplaces : reconnaissance de F3, SFL et SF23. Un setup SF23 commun peut être copié dans les dossiers Honda et Toyota.
+- Copie G61 : les fichiers strictement identiques à destination sont marqués comme déjà présents et quittent la liste « À copier ». Si le contenu diffère, l’option « Conserver les deux » reste disponible.
+
 # 2.9.12.53
 
 - Reconnaissance du Circuit Paul Ricard (`PaulRicard`, `LeCastellet)) et de Winchester Speedway, sans imposer de tracé par défaut.

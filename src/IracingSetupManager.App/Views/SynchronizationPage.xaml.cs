@@ -213,7 +213,7 @@ public sealed partial class SynchronizationPage : Page
 
     private void SetCategorySelection(bool selected)
     {
-        foreach (var button in new[] { Gt3Category, Gt4Category, GteCategory, Lmp2Category, Lmp3Category, GtpCategory, PcupCategory })
+        foreach (var button in new[] { Gt3Category, Gt4Category, GteCategory, Lmp2Category, Lmp3Category, GtpCategory, PcupCategory, TcrCategory, CaterhamCategory, MonoplaceCategory })
             button.IsChecked = selected;
     }
 
@@ -385,7 +385,7 @@ public sealed partial class SynchronizationPage : Page
             (VrsProvider, "VRS"), (SrsProvider, "SRS"), (P1DoksProvider, "P1Doks"),
             (CdaProvider, "Coach Dave Academy (CDA)")),
         SelectedValues((Gt3Category, "GT3"), (Gt4Category, "GT4"), (GteCategory, "GTE"),
-            (Lmp2Category, "LMP2"), (Lmp3Category, "LMP3"), (GtpCategory, "GTP"), (PcupCategory, "PCUP")));
+            (Lmp2Category, "LMP2"), (Lmp3Category, "LMP3"), (GtpCategory, "GTP"), (PcupCategory, "PCUP"), (TcrCategory, "TCR"), (CaterhamCategory, "CATERHAM"), (MonoplaceCategory, "MONOPLACE")));
 
     private void ApplySelection(SynchronizationSelection selection)
     {
@@ -394,7 +394,7 @@ public sealed partial class SynchronizationPage : Page
             (P1DoksProvider, "P1Doks"), (CdaProvider, "Coach Dave Academy (CDA)"));
         SetChecked(selection.Categories, (Gt3Category, "GT3"), (Gt4Category, "GT4"),
             (GteCategory, "GTE"), (Lmp2Category, "LMP2"), (Lmp3Category, "LMP3"),
-            (GtpCategory, "GTP"), (PcupCategory, "PCUP"));
+            (GtpCategory, "GTP"), (PcupCategory, "PCUP"), (TcrCategory, "TCR"), (CaterhamCategory, "CATERHAM"), (MonoplaceCategory, "MONOPLACE"));
     }
 
     private static IReadOnlyList<string> SelectedValues(params (CheckBox Box, string Value)[] items) =>

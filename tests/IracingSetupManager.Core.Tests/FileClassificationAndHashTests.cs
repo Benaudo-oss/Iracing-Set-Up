@@ -125,6 +125,7 @@ public sealed class FileClassificationAndHashTests
     [InlineData("VRS_26S1_Spa_UnknownLMP3_R.sto", "LMP3")]
     [InlineData("VRS_26S1_Spa_UnknownGTP_R.sto", "GTP")]
     [InlineData("VRS_26S1_Spa_UnknownPCUP_R.sto", "PCUP")]
+    [InlineData("VRS_26S1_Spa_UnknownTCR_R.sto", "TCR")]
     public void AnalyzerRecognizesEveryCompactCategoryMarker(string fileName, string expectedCategory)
     {
         var metadata = new SetupMetadataAnalyzer().Analyze(fileName);
@@ -229,6 +230,76 @@ public sealed class FileClassificationAndHashTests
         Assert.Equal("cadillacvseriesrgtp", SetupMetadataAnalyzer.ResolveIracingFolderName(metadata.Car, []));
         Assert.Equal("cadillacvseriesrgtp", SetupMetadataAnalyzer.ResolveIracingFolderName(
             metadata.Car, ["cadillacvseriesgtp", "cadillacvseriesrgtp"]));
+    }
+
+    [Fact]
+    public void GridAndGoElantraUsesTheTcrSynchronizationCategory()
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze("27S1-W01-GNG-OultonPark-Elantra-Q-WET.sto");
+        Assert.Equal("Grid & Go", metadata.Provider);
+        Assert.Equal("Hyundai Elantra N TCR", metadata.Car);
+        Assert.Equal("TCR", metadata.Category);
+        Assert.True(IracingSetupManager.Infrastructure.Settings.SynchronizationImportPolicy.Allows(
+            new(["Grid & Go"], ["TCR"]), metadata));
+        Assert.False(IracingSetupManager.Infrastructure.Settings.SynchronizationImportPolicy.Allows(
+            new(["Grid & Go"], ["GT3"]), metadata));
+    }
+
+    [Fact]
+    public void GridAndGoCaterham420RUsesCaterhamCategoryAndRecognizesOultenPark()
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze("27S1-W02-GnG-Oultenpark-Caterham420R-Q.sto");
+        Assert.Equal("Grid & Go", metadata.Provider);
+        Assert.Equal("Caterham 420R", metadata.Car);
+        Assert.Equal("CATERHAM", metadata.Category);
+        Assert.Equal("Oulton Park Circuit", metadata.Track);
+        Assert.True(IracingSetupManager.Infrastructure.Settings.SynchronizationImportPolicy.Allows(
+            new(["Grid & Go"], ["CATERHAM"]), metadata));
+        Assert.Equal("À identifier", new SetupMetadataAnalyzer().Analyze("27S1-W02-GnG-Oultenpark-CaterhamAcademy-Q.sto").Car);
+    }
+
+    [Theory]
+    [InlineData("Grid and Go", "27S1-W02-Daytona-BMWGTE-Q-Safe.sto", "Grid & Go")]
+    [InlineData("Grid & Go", "27S1-W02-Daytona-BMWGTE-Q-Safe.sto", "Grid & Go")]
+    [InlineData("Grid and Go", "GO-27S1-W02-Daytona-BMWGTE-Q-Safe.sto", "GO Setups")]
+    [InlineData("GO Setups", "27S1-W02-Daytona-BMWGTE-Q-Safe.sto", "GO Setups")]
+    public void MetadataAnalyzerRecognizesGridAndGoDownloadFolders(string folder, string file, string provider)
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze(Path.Combine("Downloads", folder, "Week 02", file));
+        Assert.Equal(provider, metadata.Provider);
+        Assert.Equal("GTE", metadata.Category);
+    }
+
+    [Theory]
+    [InlineData("27S1-W02-GnG-PCC-Mx5-PaulRicard-Q.sto", "Global Mazda MX-5 Cup")]
+    [InlineData("2027S1-W02-GnG-PPC-GR86-PaulRicard-Endu-Safe.sto", "Toyota GR86")]
+    [InlineData("27S1-W02-GnG-PCC-M2-PaulRicard-Q.sto", "BMW M2 Racing (G87)")]
+    [InlineData("27S1-W02-GnG-PCC-M2-CS-Racing-PaulRicard-Q.sto", "À identifier")]
+    [InlineData("27S1-W02-GnG-BMWM2G87-PaulRicard-Q.sto", "BMW M2 Racing (G87)")]
+    [InlineData("27S1-W02-GnG-PCC-PaulRicard-Q.sto", "À identifier")]
+    [InlineData("27S1-W02-GnG-PCC-Ford-PaulRicard-Q.sto", "À identifier")]
+    public void ProductionCarChallengeUsesTcrWithoutGuessingTheCar(string fileName, string car)
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze(fileName);
+        Assert.Equal("TCR", metadata.Category);
+        Assert.Equal(car, metadata.Car);
+        Assert.True(IracingSetupManager.Infrastructure.Settings.SynchronizationImportPolicy.Allows(
+            new(["Grid & Go"], ["TCR"]), metadata));
+    }
+
+    [Theory]
+    [InlineData("27S1-GnG-F3-W02-Monza-Qual.sto", "Dallara F3")]
+    [InlineData("27S1-GnG-SFL-Portimao-race-safe.sto", "Super Formula Lights")]
+    [InlineData("27S1-GnG-SF23-PaulRicard-qualy-safe-wet.sto", "Super Formula SF23")]
+    [InlineData("27S1-GnG-SF23-Honda-PaulRicard-R.sto", "Super Formula SF23 - Honda")]
+    [InlineData("27S1-GnG-ToyotaSF23-PaulRicard-R.sto", "Super Formula SF23 - Toyota")]
+    public void MonoplaceCategoryRecognizesSharedAndExplicitSf23Variants(string fileName, string car)
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze(fileName);
+        Assert.Equal("MONOPLACE", metadata.Category);
+        Assert.Equal(car, metadata.Car);
+        Assert.True(IracingSetupManager.Infrastructure.Settings.SynchronizationImportPolicy.Allows(
+            new(["Grid & Go"], ["MONOPLACE"]), metadata));
     }
 
     public static TheoryData<string, string, string> OfficialIracingCarFolders => new()
@@ -647,6 +718,7 @@ public sealed class FileClassificationAndHashTests
     [Theory]
     [InlineData("VRS_26S3_M4GT3_Mexico_R.sto", "Autódromo Hermanos Rodríguez")]
     [InlineData("HYMO_26S3_M4GT3_StPete_R.sto", "St. Petersburg Street Circuit")]
+    [InlineData("HYMO_GTS_26S3_992R_Petersburg_WR.sto", "St. Petersburg Street Circuit")]
     [InlineData("GO_26S3_992Cup_Adelaide_R.sto", "Adelaide Street Circuit")]
     public void MetadataAnalyzerRecognizesLocalizedTrackAliases(string fileName, string expectedTrack)
     {
@@ -694,6 +766,9 @@ public sealed class FileClassificationAndHashTests
 
     [Theory]
     [InlineData("VRS_27S1_M4GT3_PaulRicard_R.sto")]
+    [InlineData("VRS_27S1_M4GT3_Paul Ricard_R.sto")]
+    [InlineData("VRS_27S1_M4GT3_Paul Richard_R.sto")]
+    [InlineData("HYMO_27S1_M4GT3_PaulRichard_R.sto")]
     [InlineData("GO-27S1-718GT4-LeCastellet-Q.sto")]
     [InlineData("HYMO_27S1_M4GT3_Circuit_Paul_Ricard_R.sto")]
     [InlineData("VRS_27S1_M4GT3_Le Castellet_R.sto")]
