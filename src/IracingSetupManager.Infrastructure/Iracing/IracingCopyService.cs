@@ -133,7 +133,7 @@ public sealed class IracingCopyService(
             var dynamicSegments = layout.Select(element => element switch
             {
                 "Season" => season,
-                "Track" => SanitizeSegment(setup.Track),
+                "Track" => GetTrackFolder(setup.Track, setup.TrackConfiguration),
                 "Provider" => isTeamCopy
                     ? GetTeamProviderFolder(setup.Provider)
                     : SanitizeSegment(setup.Provider),
@@ -309,6 +309,19 @@ public sealed class IracingCopyService(
         {
             return IracingConflictKind.DestinationUnreadable;
         }
+    }
+
+    private static string GetTrackFolder(string track, string? configuration)
+    {
+        var canonical = SetupCatalog.CanonicalizeTrack(track);
+        if (canonical.Equals("Circuit Paul Ricard", StringComparison.OrdinalIgnoreCase)) return "Paul-Pastis";
+        if (canonical.Equals("Circuit des 24 Heures du Mans", StringComparison.OrdinalIgnoreCase) &&
+            (string.Equals(configuration, "Bugatti Circuit", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(configuration, "Circuit Bugatti", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(configuration, "Bugatti", StringComparison.OrdinalIgnoreCase)))
+            return "Bugatti Circuit";
+
+        return SanitizeSegment(track);
     }
 
     private static string GetTeamProviderFolder(string provider) =>

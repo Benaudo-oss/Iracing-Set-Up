@@ -237,6 +237,47 @@ public sealed class IracingCopyTests
         Assert.EndsWith(Path.Combine("bmwlmdh", "Garage 61", "Grid & Go", "Week 07", "2026_S3", "Monza", "race.sto"), plan[0].DestinationPath);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("BENAUDO Racing")]
+    public async Task Garage61CopyUsesPaulPastisFolderForCircuitPaulRicard(string? teamName)
+    {
+        await using var environment = await TestEnvironment.CreateAsync();
+        await new IracingPathLayoutService(environment.Factory).SaveAsync(["Provider", "Week", "Season", "Track"]);
+        await using (var context = environment.Factory.Create())
+        {
+            var setup = (await context.Setups.FindAsync(environment.ValidatedId))!;
+            setup.Track = "Circuit Paul Ricard";
+            await context.SaveChangesAsync();
+        }
+
+        var plan = await environment.Service.CreatePlanAsync(
+            [environment.ValidatedId], environment.Target,
+            new Dictionary<Guid, int> { [environment.ValidatedId] = 7 }, teamName: teamName);
+        Assert.EndsWith(Path.Combine("Paul-Pastis", "race.sto"), Assert.Single(plan).DestinationPath);
+    }
+
+    [Theory]
+    [InlineData("Bugatti Circuit", "Bugatti Circuit")]
+    [InlineData(null, "Circuit des 24 Heures du Mans")]
+    public async Task Garage61KeepsBugattiSeparateFromRegularLeMans(string? configuration, string folder)
+    {
+        await using var environment = await TestEnvironment.CreateAsync();
+        await new IracingPathLayoutService(environment.Factory).SaveAsync(["Provider", "Week", "Season", "Track"]);
+        await using (var context = environment.Factory.Create())
+        {
+            var setup = (await context.Setups.FindAsync(environment.ValidatedId))!;
+            setup.Track = "Circuit des 24 Heures du Mans";
+            setup.TrackConfiguration = configuration;
+            await context.SaveChangesAsync();
+        }
+
+        var plan = await environment.Service.CreatePlanAsync(
+            [environment.ValidatedId], environment.Target,
+            new Dictionary<Guid, int> { [environment.ValidatedId] = 7 }, teamName: "BENAUDO Racing");
+        Assert.EndsWith(Path.Combine(folder, "race.sto"), Assert.Single(plan).DestinationPath);
+    }
+
     [Fact]
     public async Task DynamicFolderOrderRejectsMissingOrDuplicateElements()
     {

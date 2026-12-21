@@ -334,7 +334,10 @@ public sealed partial class SetupMetadataAnalyzer(
             ["Adelaide"] = "Adelaide",
             ["TheBend"] = "The Bend",
             ["Mosport"] = "Canadian Tire Motorsport Park",
-            ["PortlandInternationalRaceway"] = "Portland International Raceway"
+            ["PortlandInternationalRaceway"] = "Portland International Raceway",
+            ["PaulRicard"] = "Circuit Paul Ricard",
+            ["LeCastellet"] = "Circuit Paul Ricard",
+            ["WinchesterSpeedway"] = "Winchester Speedway"
         };
 
     // These aliases are deliberately excluded from embedded and fuzzy matching.
@@ -345,7 +348,12 @@ public sealed partial class SetupMetadataAnalyzer(
             ["RAMER"] = "Road America",
             ["BendGT"] = "The Bend",
             ["Canadian"] = "Canadian Tire Motorsport Park",
-            ["Portland"] = "Portland International Raceway"
+            ["Portland"] = "Portland International Raceway",
+            ["Winchester"] = "Winchester Speedway",
+            ["Bugatti"] = "Le Mans",
+            ["BugattiCircuit"] = "Le Mans",
+            ["CircuitBugatti"] = "Le Mans",
+            ["LeMansBugatti"] = "Le Mans"
         };
 
     public static IReadOnlyList<string> KnownTrackNames { get; } = Tracks.Values
@@ -386,7 +394,8 @@ public sealed partial class SetupMetadataAnalyzer(
             var canonical = SetupCatalog.CanonicalizeTrack(trackCandidate);
             if (!KnownTrackNames.Contains(canonical, StringComparer.OrdinalIgnoreCase)) continue;
             track = canonical;
-            configuration = track.Equals("Nürburgring Combined", StringComparison.OrdinalIgnoreCase) ? "Combined" : null;
+            configuration = track.Equals("Nürburgring Combined", StringComparison.OrdinalIgnoreCase) ? "Combined"
+                : IsLeMans(track) && HasBugattiMarker(folder) ? "Bugatti Circuit" : null;
         }
 
         return new ProviderDirectory(SetupCatalog.CanonicalizeProvider(provider), car, category, track, configuration);
@@ -566,6 +575,8 @@ public sealed partial class SetupMetadataAnalyzer(
 
     private string? FindTrackTitanConfiguration(IReadOnlyList<string> folders, string track)
     {
+        if (IsLeMans(track) && folders.Any(HasBugattiMarker)) return "Bugatti Circuit";
+
         foreach (var folder in folders)
         {
             var parts = folder.Split(" - ", 2, StringSplitOptions.TrimEntries);
@@ -763,6 +774,9 @@ public sealed partial class SetupMetadataAnalyzer(
         IReadOnlyList<string> tokens,
         string track)
     {
+        if (IsLeMans(track) && HasBugattiMarker(Path.GetFileNameWithoutExtension(filePath)))
+            return "Bugatti Circuit";
+
         if (tokens.Contains("BendGT", StringComparer.OrdinalIgnoreCase) &&
             track.Equals(SetupCatalog.CanonicalizeTrack("The Bend"), StringComparison.OrdinalIgnoreCase))
             return "GT Circuit";
@@ -781,6 +795,16 @@ public sealed partial class SetupMetadataAnalyzer(
         if (tokens.Any(token => token.Equals("GP", StringComparison.OrdinalIgnoreCase))) return "GP";
         return null;
     }
+
+    private static bool IsLeMans(string track) =>
+        track.Equals("Circuit des 24 Heures du Mans", StringComparison.OrdinalIgnoreCase);
+
+    private static bool HasBugattiMarker(string value) =>
+        Tokenize(value).Any(token =>
+            token.Equals("Bugatti", StringComparison.OrdinalIgnoreCase) ||
+            token.Equals("BugattiCircuit", StringComparison.OrdinalIgnoreCase) ||
+            token.Equals("CircuitBugatti", StringComparison.OrdinalIgnoreCase) ||
+            token.Equals("LeMansBugatti", StringComparison.OrdinalIgnoreCase));
 
     private static string NormalizeAlias(string value) =>
         Regex.Replace(value, "[^a-z0-9]", string.Empty, RegexOptions.IgnoreCase).ToLowerInvariant();

@@ -668,6 +668,45 @@ public sealed class FileClassificationAndHashTests
     }
 
     [Theory]
+    [InlineData("VRS_27S1_M4GT3_Winchester_R.sto")]
+    [InlineData("VRS_27S1_M4GT3_Winchester_Speedway_R.sto")]
+    public void MetadataAnalyzerRecognizesWinchesterSpeedway(string fileName)
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze(fileName);
+        Assert.Equal("Winchester Speedway", metadata.Track);
+        Assert.Null(metadata.TrackConfiguration);
+        Assert.Contains("Winchester Speedway", SetupMetadataAnalyzer.KnownTrackNames);
+    }
+
+    [Theory]
+    [InlineData("VRS_27S1_M4GT3_Bugatti_R.sto", "Bugatti Circuit")]
+    [InlineData("VRS_27S1_M4GT3_LeMansBugatti_R.sto", "Bugatti Circuit")]
+    [InlineData("VRS_27S1_M4GT3_LeMans_Circuit_Bugatti_R.sto", "Bugatti Circuit")]
+    [InlineData(@"C:\iRacing\setups\bmwm4gt3\Track Titan\2027\Season 1\Week 1\Bugatti Circuit\HYMO_race.sto", "Bugatti Circuit")]
+    [InlineData(@"C:\iRacing\setups\bmwm4gt3\Track Titan\2027\Season 1\Week 1\Circuit des 24 Heures du Mans - Bugatti\HYMO_race.sto", "Bugatti Circuit")]
+    [InlineData("VRS_27S1_M4GT3_LeMans_R.sto", null)]
+    public void MetadataAnalyzerOnlyAssignsBugattiWhenExplicitlyNamed(string filePath, string? configuration)
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze(filePath);
+        Assert.Equal("Circuit des 24 Heures du Mans", metadata.Track);
+        Assert.Equal(configuration, metadata.TrackConfiguration);
+    }
+
+    [Theory]
+    [InlineData("VRS_27S1_M4GT3_PaulRicard_R.sto")]
+    [InlineData("GO-27S1-718GT4-LeCastellet-Q.sto")]
+    [InlineData("HYMO_27S1_M4GT3_Circuit_Paul_Ricard_R.sto")]
+    [InlineData("VRS_27S1_M4GT3_Le Castellet_R.sto")]
+    public void MetadataAnalyzerRecognizesPaulRicardWithoutAssumingAConfiguration(string fileName)
+    {
+        var metadata = new SetupMetadataAnalyzer().Analyze(fileName);
+        Assert.Equal("Circuit Paul Ricard", metadata.Track);
+        Assert.Null(metadata.TrackConfiguration);
+        Assert.Contains("Circuit Paul Ricard", SetupMetadataAnalyzer.KnownTrackNames);
+        Assert.Equal("Circuit Paul Ricard", SetupCatalog.CanonicalizeTrack("Le Castellet"));
+    }
+
+    [Theory]
     [InlineData("VRS_26S4_M4GT3_Portland_R.sto")]
     [InlineData("GO-26S4-718GT4-portland-Q.sto")]
     [InlineData("VRS_26S4_M4GT3_Portland International Raceway_R.sto")]

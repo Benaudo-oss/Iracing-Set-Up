@@ -30,6 +30,15 @@ public static class SetupCatalog
         {
             ["lemans"] = "Circuit des 24 Heures du Mans",
             ["circuitdes24heuresdumans"] = "Circuit des 24 Heures du Mans",
+            ["bugatti"] = "Circuit des 24 Heures du Mans",
+            ["bugatticircuit"] = "Circuit des 24 Heures du Mans",
+            ["circuitbugatti"] = "Circuit des 24 Heures du Mans",
+            ["lemansbugatti"] = "Circuit des 24 Heures du Mans",
+            ["lemansbugatticircuit"] = "Circuit des 24 Heures du Mans",
+            ["lemanscircuitbugatti"] = "Circuit des 24 Heures du Mans",
+            ["circuitdes24heuresdumansbugatti"] = "Circuit des 24 Heures du Mans",
+            ["circuitdes24heuresdumansbugatticircuit"] = "Circuit des 24 Heures du Mans",
+            ["circuitdes24heuresdumanscircuitbugatti"] = "Circuit des 24 Heures du Mans",
             ["fuji"] = "Fuji International Speedway",
             ["fujiinternationalspeedway"] = "Fuji International Speedway",
             ["monza"] = "Autodromo Nazionale Monza",
@@ -138,7 +147,12 @@ public static class SetupCatalog
             ["shellvpowermotorsportsparkatthebend"] = "Shell V-Power Motorsport Park at The Bend",
             ["canadiantiremotorsportpark"] = "Canadian Tire Motorsport Park",
             ["canadian"] = "Canadian Tire Motorsport Park",
-            ["portland"] = "Portland International Raceway"
+            ["portland"] = "Portland International Raceway",
+            ["paulricard"] = "Circuit Paul Ricard",
+            ["circuitpaulricard"] = "Circuit Paul Ricard",
+            ["lecastellet"] = "Circuit Paul Ricard",
+            ["winchester"] = "Winchester Speedway",
+            ["winchesterspeedway"] = "Winchester Speedway"
         };
 
     public static IReadOnlyList<ProviderDefinition> Providers { get; } =

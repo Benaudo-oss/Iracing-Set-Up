@@ -5,6 +5,12 @@ utilise le versionnement sémantique.
 
 ## [Non publié]
 
+# 2.9.12.53
+
+- Reconnaissance du Circuit Paul Ricard (`PaulRicard`, `LeCastellet)) et de Winchester Speedway, sans imposer de tracé par défaut.
+- Reconnaissance de Bugatti Circuit comme tracé du Mans lorsqu’il est indiqué.
+- Dans G61 Perso et Team, le Circuit Paul Ricard utilise le dossier `Paul-Pastis` et le tracé Bugatti utilise un dossier `Bugatti Circuit` distinct du Mans classique.
+
 # 2.9.12.52
 
 - Correction du dossier iRacing de la Cadillac V-Series.R GTP : HYMO / Track Titan utilise désormais `cadillacvseriesrgtp`. L’ancien nom reste reconnu comme alias.
