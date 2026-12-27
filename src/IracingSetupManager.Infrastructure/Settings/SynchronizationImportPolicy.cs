@@ -1,4 +1,5 @@
 using IracingSetupManager.Infrastructure.Files.Import;
+using IracingSetupManager.Core.Catalog;
 
 namespace IracingSetupManager.Infrastructure.Settings;
 
@@ -11,8 +12,11 @@ public static class SynchronizationImportPolicy
         ArgumentNullException.ThrowIfNull(selection);
         ArgumentNullException.ThrowIfNull(metadata);
 
-        var providerAllowed = IsUnknown(metadata.Provider) ||
-            selection.Providers.Contains(metadata.Provider, StringComparer.OrdinalIgnoreCase);
+        var provider = metadata.Provider;
+        var providerAllowed = IsUnknown(provider) ||
+            selection.Providers.Contains(provider, StringComparer.OrdinalIgnoreCase) ||
+            (provider.Equals(SetupCatalog.PdsProviderName, StringComparison.OrdinalIgnoreCase) &&
+             selection.Providers.Contains("PDS", StringComparer.OrdinalIgnoreCase));
         // A category filter must remain strict. Importing an unidentified category here can
         // make a later metadata refresh reveal a category that the user explicitly excluded.
         var categoryAllowed = selection.Categories.Contains(metadata.Category, StringComparer.OrdinalIgnoreCase);

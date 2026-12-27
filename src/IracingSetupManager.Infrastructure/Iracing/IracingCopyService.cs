@@ -96,12 +96,11 @@ public sealed class IracingCopyService(
         var weekMetadataChanged = false;
         foreach (var setup in setups)
         {
-            var existingWeek = setup.Week ?? ReadWeek(setup.OriginalFileName);
-            if (SetupWeekPresentation.EffectiveKind(existingWeek, setup.WeekKind) != SetupWeekKind.Unknown) continue;
+            if (GetWeek(setup).Kind != SetupWeekKind.Unknown) continue;
             if (weekChoices?.TryGetValue(setup.Id, out var choice) != true || choice is null) continue;
             if (choice.Kind == SetupWeekKind.Numeric && choice.Week is not (>= 1 and <= 13))
                 throw new ArgumentOutOfRangeException(nameof(weekChoices), "La Week numérique doit être comprise entre 1 et 13.");
-            if (choice.Kind is SetupWeekKind.Unknown || choice.Kind == SetupWeekKind.Numeric && choice.Week is null)
+            if (choice.Kind == SetupWeekKind.Unknown)
                 throw new ArgumentException("Le choix de Week est invalide.", nameof(weekChoices));
             setup.Week = choice.Kind == SetupWeekKind.Numeric ? choice.Week : null;
             setup.WeekKind = choice.Kind;
@@ -109,12 +108,13 @@ public sealed class IracingCopyService(
         }
         if (weekMetadataChanged) await context.SaveChangesAsync(cancellationToken);
 
+        var plan = new List<IracingCopyPlanItem>(setups.Count);
         var plannedDestinations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        return setups.SelectMany(setup =>
+        var isTeamCopy = !string.IsNullOrWhiteSpace(teamName);
+        var g61Folder = isTeamCopy ? $"Garage 61 - {SanitizeSegment(teamName!)}" : "Garage 61";
+        foreach (var setup in setups)
         {
-            var isTeamCopy = !string.IsNullOrWhiteSpace(teamName);
-            var week = setup.Week ?? ReadWeek(setup.OriginalFileName);
-            var weekKind = SetupWeekPresentation.EffectiveKind(week, setup.WeekKind);
+            var (week, weekKind) = GetWeek(setup);
             if (weekKind == SetupWeekKind.Unknown && weekOverrides?.TryGetValue(setup.Id, out var overriddenWeek) == true)
             {
                 if (overriddenWeek is < 1 or > 13) throw new ArgumentOutOfRangeException(nameof(weekOverrides), "La semaine doit être comprise entre 1 et 13.");
@@ -137,29 +137,28 @@ public sealed class IracingCopyService(
             {
                 "Season" => season,
                 "Track" => GetTrackFolder(setup.Track, setup.TrackConfiguration),
-                "Provider" => isTeamCopy
-                    ? GetTeamProviderFolder(setup.Provider)
-                    : SanitizeSegment(setup.Provider),
+                "Provider" => SanitizeSegment(isTeamCopy
+                    ? SetupCatalog.GetTeamFolderCode(setup.Provider) : SetupCatalog.GetProviderFolderName(setup.Provider)),
                 "Week" => weekFolder,
                 _ => throw new InvalidOperationException("L’arborescence de copie iRacing est invalide.")
-            });
-            return destinationCars.Select(car =>
+            }).ToArray();
+            foreach (var car in destinationCars)
             {
                 var carFolder = SetupMetadataAnalyzer.ResolveIracingFolderName(car, availableCarFolders)
                     ?? SanitizeSegment(car);
-                var g61Folder = isTeamCopy ? $"Garage 61 - {SanitizeSegment(teamName!)}" : "Garage 61";
                 var destination = SecurePath.EnsureChildOf(
                     Path.Combine([root, carFolder, g61Folder, .. dynamicSegments, setup.OriginalFileName]),
                     root);
                 var conflictKind = GetConflictKind(setup.ArchivePath, destination);
                 if (!plannedDestinations.Add(destination) && conflictKind == IracingConflictKind.None)
                     conflictKind = IracingConflictKind.SharedDestination;
-                return new IracingCopyPlanItem(setup.Id, setup.OriginalFileName, car, setup.ArchivePath,
+                plan.Add(new(setup.Id, setup.OriginalFileName, car, setup.ArchivePath,
                     destination, week, weekKind,
                     conflictKind is not (IracingConflictKind.None or IracingConflictKind.IdenticalContent),
-                    ConflictKind: conflictKind);
-            });
-        }).ToList();
+                    ConflictKind: conflictKind));
+            }
+        }
+        return plan;
     }
 
     public async Task<IracingCopyResult> ExecuteAsync(
@@ -219,45 +218,39 @@ public sealed class IracingCopyService(
         {
             cancellationToken.ThrowIfCancellationRequested();
             var actualConflict = GetConflictKind(item.SourcePath, item.DestinationPath);
-            if (actualConflict == IracingConflictKind.IdenticalContent)
+            var alreadyAtDestination = actualConflict == IracingConflictKind.IdenticalContent;
+            string? publishedPath = null;
+            if (!alreadyAtDestination)
             {
-                if (IsSetupComplete(item))
-                    await RecordCopySuccessAsync(item.SetupId, target, CancellationToken.None, alreadyPresent: true);
-                alreadyPresent++;
-                continue;
+                if (item.ConflictChoice == IracingConflictChoice.Skip)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                if (!File.Exists(item.SourcePath))
+                    throw new FileNotFoundException("Le fichier original est absent de l’archive.", item.SourcePath);
+
+                if (actualConflict != IracingConflictKind.None && item.ConflictChoice != IracingConflictChoice.KeepBoth)
+                    throw new IOException("Un fichier différent existe à la destination. Actualisez l’aperçu pour choisir comment le traiter.");
+
+                publishedPath = actualConflict == IracingConflictKind.None ? item.DestinationPath : FindAvailablePath(item.DestinationPath);
+                await atomicFiles.CopyAsync(item.SourcePath, publishedPath, cancellationToken);
             }
-
-            if (item.ConflictChoice == IracingConflictChoice.Skip)
-            {
-                skipped++;
-                continue;
-            }
-
-            if (!File.Exists(item.SourcePath))
-            {
-                throw new FileNotFoundException("Le fichier original est absent de l’archive.", item.SourcePath);
-            }
-
-            if (actualConflict != IracingConflictKind.None && item.ConflictChoice != IracingConflictChoice.KeepBoth)
-                throw new IOException("Un fichier différent existe à la destination. Actualisez l’aperçu pour choisir comment le traiter.");
-
-            var destination = actualConflict == IracingConflictKind.None
-                ? item.DestinationPath
-                : FindAvailablePath(item.DestinationPath);
-            await atomicFiles.CopyAsync(item.SourcePath, destination, cancellationToken);
             try
             {
                 // Once the destination has been published atomically, its success must be
                 // persisted even if the user requests cancellation before the next file.
                 if (IsSetupComplete(item))
-                    await RecordCopySuccessAsync(item.SetupId, target, CancellationToken.None);
+                    await RecordCopySuccessAsync(item.SetupId, target, alreadyAtDestination);
             }
             catch
             {
-                AtomicFileOperations.TryDelete(destination);
+                if (publishedPath is not null) AtomicFileOperations.TryDelete(publishedPath);
                 throw;
             }
-            copied++;
+            if (alreadyAtDestination) alreadyPresent++;
+            else copied++;
         }
 
         return new IracingCopyResult(copied, skipped, alreadyPresent);
@@ -266,13 +259,11 @@ public sealed class IracingCopyService(
     private async Task RecordCopySuccessAsync(
         Guid setupId,
         IracingCopyTarget target,
-        CancellationToken cancellationToken,
-        bool alreadyPresent = false)
+        bool alreadyPresent)
     {
         await using var context = contextFactory.Create();
         var setup = await context.Setups.SingleOrDefaultAsync(
-            item => item.Id == setupId && item.Status == SetupStatus.Valide,
-            cancellationToken)
+            item => item.Id == setupId && item.Status == SetupStatus.Valide)
             ?? throw new InvalidOperationException("Le setup n’est plus validé.");
         var copiedAt = DateTimeOffset.UtcNow;
         if (target == IracingCopyTarget.Team)
@@ -295,7 +286,7 @@ public sealed class IracingCopyService(
                 : target == IracingCopyTarget.Team ? "Copie vers iRacing Team" : "Copie vers iRacing",
             ChangedAtUtc = copiedAt
         });
-        await context.SaveChangesAsync(cancellationToken);
+        await context.SaveChangesAsync();
     }
 
     private static string FindAvailablePath(string path)
@@ -330,11 +321,7 @@ public sealed class IracingCopyService(
                 ? IracingConflictKind.IdenticalContent
                 : IracingConflictKind.DifferentContent;
         }
-        catch (IOException)
-        {
-            return IracingConflictKind.DestinationUnreadable;
-        }
-        catch (UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return IracingConflictKind.DestinationUnreadable;
         }
@@ -353,9 +340,6 @@ public sealed class IracingCopyService(
         return SanitizeSegment(track);
     }
 
-    private static string GetTeamProviderFolder(string provider) =>
-        SanitizeSegment(SetupCatalog.GetTeamFolderCode(provider));
-
     private static string SanitizeSegment(string value)
     {
         var result = value.Trim();
@@ -373,9 +357,11 @@ public sealed class IracingCopyService(
         !car.Equals("À identifier", StringComparison.OrdinalIgnoreCase) &&
         !car.Equals("Voiture à identifier", StringComparison.OrdinalIgnoreCase);
 
-    private static int? ReadWeek(string fileName)
+    private static (int? Week, SetupWeekKind Kind) GetWeek(SetupEntity setup)
     {
-        var match = WeekPattern.Match(fileName);
-        return match.Success && int.TryParse(match.Groups["week"].Value, out var week) ? week : null;
+        var week = setup.Week;
+        if (week is null && int.TryParse(WeekPattern.Match(setup.OriginalFileName).Groups["week"].Value, out var parsed))
+            week = parsed;
+        return (week, SetupWeekPresentation.EffectiveKind(week, setup.WeekKind));
     }
 }

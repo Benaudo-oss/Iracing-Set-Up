@@ -1,4 +1,3 @@
-using System.Data;
 using System.Globalization;
 using IracingSetupManager.Core.Setups;
 using IracingSetupManager.Infrastructure.Database.Entities;
@@ -74,14 +73,8 @@ public sealed class SetupQueryService(ISetupDbContextFactory contextFactory)
         CancellationToken cancellationToken = default)
     {
         await using var context = contextFactory.Create();
-        var connection = context.Database.GetDbConnection();
-        var shouldClose = connection.State != ConnectionState.Open;
-        if (shouldClose) await connection.OpenAsync(cancellationToken);
-        try
-        {
-            await using var command = connection.CreateCommand();
-            command.CommandText =
-                """
+        return await context.WithCommandAsync(
+            """
                 SELECT
                     COUNT(CASE WHEN "Status" <> $missing THEN 1 END),
                     COUNT(CASE WHEN "Status" = $review THEN 1 END),
@@ -90,25 +83,24 @@ public sealed class SetupQueryService(ISetupDbContextFactory contextFactory)
                     COUNT(DISTINCT CASE WHEN "Status" <> $missing THEN "Provider" END),
                     MAX(CASE WHEN "Status" <> $missing THEN "DownloadedAtUtc" END)
                 FROM "Setups";
-                """;
-            AddParameter(command, "$missing", SetupStatus.FichierManquant.ToString());
-            AddParameter(command, "$review", SetupStatus.AVerifier.ToString());
-            AddParameter(command, "$validated", SetupStatus.Valide.ToString());
+            """,
+            async command =>
+            {
+                AddParameter(command, "$missing", SetupStatus.FichierManquant.ToString());
+                AddParameter(command, "$review", SetupStatus.AVerifier.ToString());
+                AddParameter(command, "$validated", SetupStatus.Valide.ToString());
 
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-            await reader.ReadAsync(cancellationToken);
-            return new DashboardStatistics(
-                ReadInt32(reader, 0),
-                ReadInt32(reader, 1),
-                ReadInt32(reader, 2),
-                ReadInt32(reader, 3),
-                ReadInt32(reader, 4),
-                ReadDateTimeOffset(reader, 5));
-        }
-        finally
-        {
-            if (shouldClose) await connection.CloseAsync();
-        }
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                await reader.ReadAsync(cancellationToken);
+                return new DashboardStatistics(
+                    ReadInt32(reader, 0),
+                    ReadInt32(reader, 1),
+                    ReadInt32(reader, 2),
+                    ReadInt32(reader, 3),
+                    ReadInt32(reader, 4),
+                    ReadDateTimeOffset(reader, 5));
+            },
+            cancellationToken);
     }
 
     public async Task<DashboardBreakdown> GetDashboardBreakdownAsync(
@@ -137,13 +129,8 @@ public sealed class SetupQueryService(ISetupDbContextFactory contextFactory)
         return new DashboardBreakdown(providers, statuses);
     }
 
-    public async Task<IReadOnlyList<SetupEntity>> GetAllAsync(
-        CancellationToken cancellationToken = default)
-    {
-        await using var context = contextFactory.Create();
-        var setups = await context.Setups.AsNoTracking().ToListAsync(cancellationToken);
-        return setups.OrderByDescending(item => item.DownloadedAtUtc).ToList();
-    }
+    public Task<IReadOnlyList<SetupEntity>> GetAllAsync(CancellationToken cancellationToken = default) =>
+        GetSetupsAsync(null, cancellationToken);
 
     public async Task<SetupPage> GetPageAsync(
         SetupPageRequest request,
@@ -191,14 +178,8 @@ public sealed class SetupQueryService(ISetupDbContextFactory contextFactory)
             categories,
             cars,
             tracks,
-            weekValues.Select(item => SetupWeekPresentation.Display(item.Week, item.WeekKind))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Order(StringComparer.CurrentCultureIgnoreCase)
-                .ToList(),
-            statuses.Select(StatusDisplay)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Order(StringComparer.CurrentCultureIgnoreCase)
-                .ToList(),
+            SortDisplayOptions(weekValues.Select(item => SetupWeekPresentation.Display(item.Week, item.WeekKind))),
+            SortDisplayOptions(statuses.Select(StatusDisplay)),
             seasons,
             setupTypes);
     }
@@ -214,23 +195,20 @@ public sealed class SetupQueryService(ISetupDbContextFactory contextFactory)
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<SetupEntity>> GetToReviewAsync(
-        CancellationToken cancellationToken = default)
-    {
-        await using var context = contextFactory.Create();
-        var setups = await context.Setups.AsNoTracking()
-            .Where(item => item.Status == SetupStatus.AVerifier)
-            .ToListAsync(cancellationToken);
-        return setups.OrderByDescending(item => item.DownloadedAtUtc).ToList();
-    }
+    public Task<IReadOnlyList<SetupEntity>> GetToReviewAsync(CancellationToken cancellationToken = default) =>
+        GetSetupsAsync(SetupStatus.AVerifier, cancellationToken);
 
-    public async Task<IReadOnlyList<SetupEntity>> GetValidatedAsync(
-        CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<SetupEntity>> GetValidatedAsync(CancellationToken cancellationToken = default) =>
+        GetSetupsAsync(SetupStatus.Valide, cancellationToken);
+
+    private async Task<IReadOnlyList<SetupEntity>> GetSetupsAsync(
+        SetupStatus? status,
+        CancellationToken cancellationToken)
     {
         await using var context = contextFactory.Create();
-        var setups = await context.Setups.AsNoTracking()
-            .Where(item => item.Status == SetupStatus.Valide)
-            .ToListAsync(cancellationToken);
+        var query = context.Setups.AsNoTracking();
+        if (status is { } selected) query = query.Where(item => item.Status == selected);
+        var setups = await query.ToListAsync(cancellationToken);
         return setups.OrderByDescending(item => item.DownloadedAtUtc).ToList();
     }
 
@@ -369,6 +347,9 @@ public sealed class SetupQueryService(ISetupDbContextFactory contextFactory)
         SetupStatus.FichierManquant => "Fichier manquant",
         _ => status.ToString()
     };
+
+    private static IReadOnlyList<string> SortDisplayOptions(IEnumerable<string> values) =>
+        values.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
 
     private static async Task<IReadOnlyList<string>> DistinctAsync(
         IQueryable<string?> query,

@@ -6,6 +6,7 @@ public sealed record CarDefinition(string Category, string DisplayName, string I
 
 public static class SetupCatalog
 {
+    public const string PdsProviderName = "PDS (Pure Driving School)";
     public const string SharedSf23Name = "Super Formula SF23";
 
     private static readonly IReadOnlyDictionary<string, string> ProviderAliases =
@@ -24,7 +25,11 @@ public static class SetupCatalog
             ["p1doks"] = "P1Doks",
             ["cda"] = "Coach Dave Academy (CDA)",
             ["coachdaveacademy"] = "Coach Dave Academy (CDA)",
-            ["coachdaveacademycda"] = "Coach Dave Academy (CDA)"
+            ["coachdaveacademycda"] = "Coach Dave Academy (CDA)",
+            ["pds"] = PdsProviderName,
+            ["pdspuredrivingschool"] = PdsProviderName,
+            ["puredrivingschool"] = PdsProviderName,
+            ["apex"] = "Apex"
         };
 
     private static readonly IReadOnlyDictionary<string, string> OfficialTrackNames =
@@ -167,7 +172,9 @@ public static class SetupCatalog
         new("VRS", "VRS"),
         new("SRS", "SRS"),
         new("P1Doks", "P1Doks"),
-        new("Coach Dave Academy (CDA)", "CDA")
+        new("Coach Dave Academy (CDA)", "CDA"),
+        new(PdsProviderName, "PDS"),
+        new("Apex", "Apex")
     ];
 
     public static IReadOnlyList<string> Categories { get; } =
@@ -237,6 +244,9 @@ public static class SetupCatalog
     public static string GetTeamFolderCode(string provider) =>
         Providers.FirstOrDefault(item => item.Name.Equals(CanonicalizeProvider(provider), StringComparison.OrdinalIgnoreCase))?.TeamFolderCode
         ?? provider;
+
+    public static string GetProviderFolderName(string provider) =>
+        CanonicalizeProvider(provider) == PdsProviderName ? "PDS" : provider;
 
     private static string NormalizeFolderAlias(string value) =>
         string.Concat(value.Where(char.IsLetterOrDigit)).ToLowerInvariant();

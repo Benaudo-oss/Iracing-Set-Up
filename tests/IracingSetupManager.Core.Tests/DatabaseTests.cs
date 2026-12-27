@@ -1,4 +1,5 @@
 using IracingSetupManager.Core.Setups;
+using IracingSetupManager.Core.Catalog;
 using IracingSetupManager.Infrastructure.Database;
 using IracingSetupManager.Infrastructure.Database.Entities;
 using IracingSetupManager.Infrastructure.Files.Import;
@@ -173,6 +174,34 @@ public sealed class DatabaseTests
         var versions = await context.Database.SqlQueryRaw<int>(
             "SELECT \"Version\" AS \"Value\" FROM \"SchemaMigrations\" ORDER BY \"Version\"").ToListAsync();
         Assert.Equal(Enumerable.Range(1, SetupDatabase.CurrentSchemaVersion), versions);
+    }
+
+    [Fact]
+    public async Task RenamesExistingPdsMetadataWithoutMovingFilesOrLosingSelection()
+    {
+        await using var environment = await TestEnvironment.CreateAsync();
+        var setup = CreateSetup();
+        setup.Provider = "PDS";
+        await using (var context = environment.Factory.Create())
+        {
+            context.Setups.Add(setup);
+            context.ApplicationSettings.Add(new ApplicationSettingEntity
+            {
+                Key = "SynchronizationSelection",
+                Value = """{"Providers":["PDS"],"Categories":["GT3"]}""",
+                UpdatedAtUtc = DateTimeOffset.UtcNow
+            });
+            await context.SaveChangesAsync();
+            await context.Database.ExecuteSqlRawAsync("""DELETE FROM "SchemaMigrations" WHERE "Version" = 12;""");
+        }
+
+        await new SetupDatabase(environment.Factory).InitializeAsync();
+        await using var verification = environment.Factory.Create();
+        var renamed = await verification.Setups.SingleAsync();
+        Assert.Equal(SetupCatalog.PdsProviderName, renamed.Provider);
+        Assert.Equal(setup.ArchivePath, renamed.ArchivePath);
+        Assert.Equal([SetupCatalog.PdsProviderName],
+            (await new SynchronizationSelectionSettingsService(environment.Factory).GetAsync()).Providers);
     }
 
     [Fact]

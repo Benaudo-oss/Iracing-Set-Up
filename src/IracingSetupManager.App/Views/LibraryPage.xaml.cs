@@ -9,7 +9,6 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using IracingSetupManager.App.Services;
 using IracingSetupManager.Core.Presentation;
-using IracingSetupManager.Infrastructure.Resilience;
 using Windows.UI;
 
 namespace IracingSetupManager.App.Views;
@@ -19,7 +18,6 @@ public sealed partial class LibraryPage : Page
     private const int PageSize = 500;
     private readonly HashSet<Guid> _setupIds = [];
     private readonly ObservableCollection<LibrarySetupRow> _visibleSetups = [];
-    private readonly HashSet<Guid> _visibleSetupIds = [];
     private readonly ObservableCollection<string> _providers = [];
     private readonly ObservableCollection<string> _categories = [];
     private readonly ObservableCollection<string> _cars = [];
@@ -27,18 +25,23 @@ public sealed partial class LibraryPage : Page
     private readonly ObservableCollection<string> _weeks = [];
     private readonly ObservableCollection<string> _statuses = [];
     private bool _isListeningForImports;
-    private readonly SemaphoreSlim _pageLoadLock = new(1, 1);
-    private readonly SingleFlightGate _incrementalLoadGate = new();
-    private bool _isPageActive;
+    private readonly SetupTablePager _pager;
+    private readonly TableFilter[] _filters;
     private bool _suppressFilterChanges;
-    private int _totalCount;
-    private int _queryVersion;
-    private CancellationTokenSource? _searchDelayCancellation;
-    private CancellationTokenSource? _pageLoadCancellation;
 
     public LibraryPage()
     {
+        _pager = new(() => _visibleSetups.Count, CreatePageRequest, ShowPage);
         InitializeComponent();
+        _filters =
+        [
+            new("provider", "Fournisseur", ProviderFilter),
+            new("category", "Catégorie", CategoryFilter),
+            new("car", "Voiture", CarFilter),
+            new("track", "Circuit", TrackFilter),
+            new("week", "Week", WeekFilter),
+            new("status", "Statut", StatusFilter)
+        ];
         SetupList.ItemsSource = _visibleSetups;
         ProviderFilter.ItemsSource = _providers;
         CategoryFilter.ItemsSource = _categories;
@@ -50,7 +53,7 @@ public sealed partial class LibraryPage : Page
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        _isPageActive = true;
+        _pager.IsActive = true;
         await UiOperation.RunAsync(LoadPageAsync, "Impossible de charger la bibliothèque");
     }
 
@@ -63,11 +66,7 @@ public sealed partial class LibraryPage : Page
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        _isPageActive = false;
-        Interlocked.Increment(ref _queryVersion);
-        _incrementalLoadGate.Exit();
-        _searchDelayCancellation?.Cancel();
-        _pageLoadCancellation?.Cancel();
+        _pager.Deactivate();
         if (!_isListeningForImports) return;
         App.Services.Monitoring.ImportCompleted -= OnImportCompleted;
         _isListeningForImports = false;
@@ -102,12 +101,12 @@ public sealed partial class LibraryPage : Page
             _suppressFilterChanges = true;
             try
             {
-                ResetOptions(_providers, options.Providers);
-                ResetOptions(_categories, options.Categories);
-                ResetOptions(_cars, options.Cars);
-                ResetOptions(_tracks, options.Tracks);
-                ResetOptions(_weeks, options.Weeks);
-                ResetOptions(_statuses, options.Statuses);
+                FilterPresentation.ResetOptions(_providers, options.Providers);
+                FilterPresentation.ResetOptions(_categories, options.Categories);
+                FilterPresentation.ResetOptions(_cars, options.Cars);
+                FilterPresentation.ResetOptions(_tracks, options.Tracks);
+                FilterPresentation.ResetOptions(_weeks, options.Weeks);
+                FilterPresentation.ResetOptions(_statuses, options.Statuses);
             }
             finally { _suppressFilterChanges = false; }
         }
@@ -116,12 +115,12 @@ public sealed partial class LibraryPage : Page
 
     private void AddOrUpdateSetup(SetupEntity setup)
     {
-        AddOption(_providers, setup.Provider);
-        AddOption(_categories, setup.Category);
-        AddOption(_cars, setup.Car);
-        AddOption(_tracks, setup.Track);
-        AddOption(_weeks, setup.WeekDisplay);
-        AddOption(_statuses, setup.StatusDisplay);
+        FilterPresentation.AddOption(_providers, setup.Provider);
+        FilterPresentation.AddOption(_categories, setup.Category);
+        FilterPresentation.AddOption(_cars, setup.Car);
+        FilterPresentation.AddOption(_tracks, setup.Track);
+        FilterPresentation.AddOption(_weeks, setup.WeekDisplay);
+        FilterPresentation.AddOption(_statuses, setup.StatusDisplay);
 
         var isVisible = MatchesCurrentFilters(setup);
         var visibleIndex = IndexOf(_visibleSetups.Select(item => item.Setup), setup.Id);
@@ -129,15 +128,13 @@ public sealed partial class LibraryPage : Page
         else if (visibleIndex >= 0)
         {
             _visibleSetups.RemoveAt(visibleIndex);
-            _visibleSetupIds.Remove(setup.Id);
             _setupIds.Remove(setup.Id);
-            _totalCount = Math.Max(0, _totalCount - 1);
+            _pager.TotalCount = Math.Max(0, _pager.TotalCount - 1);
         }
         else if (isVisible && _setupIds.Add(setup.Id))
         {
             _visibleSetups.Add(CreateRow(setup, _visibleSetups.Count));
-            _visibleSetupIds.Add(setup.Id);
-            _totalCount++;
+            _pager.TotalCount++;
         }
         UpdateEmptyState();
     }
@@ -166,13 +163,9 @@ public sealed partial class LibraryPage : Page
         {
             _setupIds.Remove(id);
             var index = IndexOf(_visibleSetups.Select(item => item.Setup), id);
-            if (index >= 0)
-            {
-                _visibleSetups.RemoveAt(index);
-                _visibleSetupIds.Remove(id);
-            }
+            if (index >= 0) _visibleSetups.RemoveAt(index);
         }
-        _totalCount = Math.Max(0, _totalCount - selected.Length);
+        _pager.TotalCount = Math.Max(0, _pager.TotalCount - selected.Length);
         UpdateEmptyState();
     }
 
@@ -209,16 +202,7 @@ public sealed partial class LibraryPage : Page
 
     private async void OnSearchChanged(object sender, TextChangedEventArgs e)
     {
-        if (_suppressFilterChanges) return;
-        _searchDelayCancellation?.Cancel();
-        var cancellation = _searchDelayCancellation = new CancellationTokenSource();
-        try
-        {
-            await Task.Delay(300, cancellation.Token);
-            if (!cancellation.IsCancellationRequested)
-                await UiOperation.RunAsync(ResetPagesAsync, "Impossible d’appliquer la recherche");
-        }
-        catch (OperationCanceledException) { }
+        if (!_suppressFilterChanges) await _pager.DebounceSearchAsync(ResetPagesAsync);
     }
 
     private async void OnFilterChanged(object sender, SelectionChangedEventArgs e)
@@ -227,72 +211,37 @@ public sealed partial class LibraryPage : Page
             await UiOperation.RunAsync(ResetPagesAsync, "Impossible d’appliquer les filtres");
     }
 
-    private async void OnClearFilters(object sender, RoutedEventArgs e)
-    {
-        _suppressFilterChanges = true;
-        SearchBox.Text = string.Empty;
-        ProviderFilter.SelectedItem = null;
-        CategoryFilter.SelectedItem = null;
-        CarFilter.SelectedItem = null;
-        TrackFilter.SelectedItem = null;
-        WeekFilter.SelectedItem = null;
-        StatusFilter.SelectedItem = null;
-        _suppressFilterChanges = false;
-        await UiOperation.RunAsync(ResetPagesAsync, "Impossible d’effacer les filtres");
-    }
+    private async void OnClearFilters(object sender, RoutedEventArgs e) =>
+        await ClearFilterAsync();
 
     private async void OnRemoveFilter(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string key }) return;
+        if (sender is Button { Tag: string key }) await ClearFilterAsync(key);
+    }
+
+    private async Task ClearFilterAsync(string? key = null)
+    {
         _suppressFilterChanges = true;
-        switch (key)
-        {
-            case "search": SearchBox.Text = string.Empty; break;
-            case "provider": ProviderFilter.SelectedItem = null; break;
-            case "category": CategoryFilter.SelectedItem = null; break;
-            case "car": CarFilter.SelectedItem = null; break;
-            case "track": TrackFilter.SelectedItem = null; break;
-            case "week": WeekFilter.SelectedItem = null; break;
-            case "status": StatusFilter.SelectedItem = null; break;
-        }
-        _suppressFilterChanges = false;
-        await UiOperation.RunAsync(ResetPagesAsync, "Impossible de retirer le filtre");
+        try { FilterPresentation.Clear(SearchBox, _filters, key); }
+        finally { _suppressFilterChanges = false; }
+        await UiOperation.RunAsync(ResetPagesAsync, key is null ? "Impossible d’effacer les filtres" : "Impossible de retirer le filtre");
     }
 
-    private async Task ResetPagesAsync()
+    private Task ResetPagesAsync() => _pager.ResetAsync(() =>
     {
-        var version = Interlocked.Increment(ref _queryVersion);
-        _pageLoadCancellation?.Cancel();
-        _pageLoadCancellation = new CancellationTokenSource();
         _visibleSetups.Clear();
-        _visibleSetupIds.Clear();
         _setupIds.Clear();
-        _totalCount = 0;
         UpdateEmptyState();
-        await LoadNextPageAsync(version, _pageLoadCancellation.Token);
-    }
+    });
 
-    private async Task LoadNextPageAsync(int version, CancellationToken cancellationToken)
+    private void ShowPage(SetupPage page)
     {
-        if (_visibleSetups.Count >= _totalCount && _totalCount > 0) return;
-        try { await _pageLoadLock.WaitAsync(cancellationToken); }
-        catch (OperationCanceledException) { return; }
-        try
+        foreach (var setup in page.Items)
         {
-            if (version != _queryVersion || _visibleSetups.Count >= _totalCount && _totalCount > 0) return;
-            var page = await App.Services.QueryService.GetPageAsync(CreatePageRequest(_visibleSetups.Count), cancellationToken);
-            if (!_isPageActive || version != _queryVersion || cancellationToken.IsCancellationRequested) return;
-            _totalCount = page.TotalCount;
-            foreach (var setup in page.Items)
-            {
-                if (!_setupIds.Add(setup.Id)) continue;
-                _visibleSetupIds.Add(setup.Id);
-                _visibleSetups.Add(CreateRow(setup, _visibleSetups.Count));
-            }
-            UpdateEmptyState();
+            if (!_setupIds.Add(setup.Id)) continue;
+            _visibleSetups.Add(CreateRow(setup, _visibleSetups.Count));
         }
-        catch (OperationCanceledException) { }
-        finally { _pageLoadLock.Release(); }
+        UpdateEmptyState();
     }
 
     private SetupPageRequest CreatePageRequest(int skip) => new(
@@ -306,24 +255,8 @@ public sealed partial class LibraryPage : Page
         Week: WeekFilter.SelectedItem as string,
         Status: StatusFilter.SelectedItem as string);
 
-    private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
-    {
-        if (!_isPageActive || args.InRecycleQueue || args.ItemIndex < _visibleSetups.Count - 20 ||
-            _visibleSetups.Count >= _totalCount || !_incrementalLoadGate.TryEnter()) return;
-        var version = _queryVersion;
-        var cancellationToken = _pageLoadCancellation?.Token ?? CancellationToken.None;
-        if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, async () =>
-        {
-            try
-            {
-                if (!_isPageActive || version != _queryVersion || cancellationToken.IsCancellationRequested) return;
-                await UiOperation.RunAsync(
-                    () => LoadNextPageAsync(version, cancellationToken),
-                    "Impossible de charger la suite de la bibliothèque");
-            }
-            finally { _incrementalLoadGate.Exit(); }
-        })) _incrementalLoadGate.Exit();
-    }
+    private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args) =>
+        _pager.LoadNearEnd(DispatcherQueue, args, "Impossible de charger la suite de la bibliothèque");
 
     private void OnRowPointerEntered(object sender, PointerRoutedEventArgs e)
     {
@@ -368,19 +301,6 @@ public sealed partial class LibraryPage : Page
             StatusFilter.SelectedItem as string));
     }
 
-    private static void ResetOptions(ObservableCollection<string> target, IEnumerable<string> values)
-    {
-        target.Clear();
-        foreach (var value in values) target.Add(value);
-    }
-
-    private static void AddOption(ObservableCollection<string> target, string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value) || target.Any(item => item.Equals(value, StringComparison.OrdinalIgnoreCase))) return;
-        var index = 0;
-        while (index < target.Count && StringComparer.CurrentCultureIgnoreCase.Compare(target[index], value) < 0) index++;
-        target.Insert(index, value);
-    }
 
     private static int IndexOf(IEnumerable<SetupEntity> setups, Guid id)
     {
@@ -396,22 +316,10 @@ public sealed partial class LibraryPage : Page
     private void UpdateEmptyState()
     {
         EmptyState.Visibility = _visibleSetups.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        ResultCountText.Text = $"{_visibleSetups.Count} affiché{(_visibleSetups.Count > 1 ? "s" : string.Empty)} sur {_totalCount}";
-        var active = new List<(string Key, string Label)>();
-        if (!string.IsNullOrWhiteSpace(SearchBox.Text)) active.Add(("search", $"Recherche : {SearchBox.Text.Trim()}"));
-        AddActive(active, "provider", "Fournisseur", ProviderFilter.SelectedItem as string);
-        AddActive(active, "category", "Catégorie", CategoryFilter.SelectedItem as string);
-        AddActive(active, "car", "Voiture", CarFilter.SelectedItem as string);
-        AddActive(active, "track", "Circuit", TrackFilter.SelectedItem as string);
-        AddActive(active, "week", "Week", WeekFilter.SelectedItem as string);
-        AddActive(active, "status", "Statut", StatusFilter.SelectedItem as string);
-        FilterPresentation.Rebuild(ActiveFiltersPanel, active, OnRemoveFilter);
+        ResultCountText.Text = FilterPresentation.CountText(_visibleSetups.Count, _pager.TotalCount);
+        FilterPresentation.Rebuild(ActiveFiltersPanel, SearchBox, _filters, OnRemoveFilter);
     }
 
-    private static void AddActive(List<(string Key, string Label)> filters, string key, string label, string? value)
-    {
-        if (!string.IsNullOrWhiteSpace(value)) filters.Add((key, $"{label} : {value}"));
-    }
 
     private static SetupListItem ToListItem(SetupEntity item) => new(
         item.OriginalFileName, item.Provider, item.Category, item.Car, item.Track,

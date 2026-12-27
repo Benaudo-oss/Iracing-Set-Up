@@ -1,7 +1,6 @@
 using System.Text.Json;
 using IracingSetupManager.Infrastructure.Database;
-using IracingSetupManager.Infrastructure.Database.Entities;
-using Microsoft.EntityFrameworkCore;
+using IracingSetupManager.Infrastructure.Settings;
 
 namespace IracingSetupManager.Infrastructure.Files.Monitoring;
 
@@ -14,11 +13,7 @@ public sealed class MonitoredFolderSettingsService(
     public async Task<IReadOnlyList<MonitoredFolder>> GetAsync(
         CancellationToken cancellationToken = default)
     {
-        await using var context = contextFactory.Create();
-        var json = await context.ApplicationSettings
-            .Where(setting => setting.Key == SettingKey)
-            .Select(setting => setting.Value)
-            .SingleOrDefaultAsync(cancellationToken);
+        var json = await ApplicationSettingStore.ReadAsync(contextFactory, SettingKey, cancellationToken);
 
         if (!string.IsNullOrWhiteSpace(json))
         {
@@ -43,24 +38,7 @@ public sealed class MonitoredFolderSettingsService(
             .ToList();
         var json = JsonSerializer.Serialize(validated);
 
-        await using var context = contextFactory.Create();
-        var setting = await context.ApplicationSettings.FindAsync([SettingKey], cancellationToken);
-        if (setting is null)
-        {
-            context.ApplicationSettings.Add(new ApplicationSettingEntity
-            {
-                Key = SettingKey,
-                Value = json,
-                UpdatedAtUtc = DateTimeOffset.UtcNow
-            });
-        }
-        else
-        {
-            setting.Value = json;
-            setting.UpdatedAtUtc = DateTimeOffset.UtcNow;
-        }
-
-        await context.SaveChangesAsync(cancellationToken);
+        await ApplicationSettingStore.SaveAsync(contextFactory, SettingKey, json, cancellationToken);
     }
 }
 

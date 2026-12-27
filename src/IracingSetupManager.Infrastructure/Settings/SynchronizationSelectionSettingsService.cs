@@ -1,7 +1,6 @@
 using System.Text.Json;
 using IracingSetupManager.Core.Catalog;
 using IracingSetupManager.Infrastructure.Database;
-using IracingSetupManager.Infrastructure.Database.Entities;
 
 namespace IracingSetupManager.Infrastructure.Settings;
 
@@ -16,12 +15,12 @@ public sealed class SynchronizationSelectionSettingsService(ISetupDbContextFacto
 
     public async Task<SynchronizationSelection> GetAsync(CancellationToken cancellationToken = default)
     {
-        await using var context = contextFactory.Create();
-        var setting = await context.ApplicationSettings.FindAsync([SettingKey], cancellationToken);
-        if (setting is null) return Default;
+        var value = await ApplicationSettingStore.ReadAsync(contextFactory, SettingKey, cancellationToken);
+        if (value is null) return Default;
         try
         {
-            return JsonSerializer.Deserialize<SynchronizationSelection>(setting.Value) ?? Default;
+            var selection = JsonSerializer.Deserialize<SynchronizationSelection>(value);
+            return selection is null ? Default : selection with { Providers = NormalizeProviders(selection.Providers) };
         }
         catch (JsonException)
         {
@@ -32,29 +31,15 @@ public sealed class SynchronizationSelectionSettingsService(ISetupDbContextFacto
     public async Task SaveAsync(SynchronizationSelection selection, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(selection);
-        var allowedProviders = Default.Providers.ToHashSet(StringComparer.Ordinal);
         var allowedCategories = Default.Categories.ToHashSet(StringComparer.Ordinal);
         var normalized = new SynchronizationSelection(
-            selection.Providers.Where(allowedProviders.Contains).Distinct(StringComparer.Ordinal).ToList(),
+            NormalizeProviders(selection.Providers).Where(provider => Default.Providers.Contains(provider, StringComparer.Ordinal)).ToList(),
             selection.Categories.Where(allowedCategories.Contains).Distinct(StringComparer.Ordinal).ToList());
         var value = JsonSerializer.Serialize(normalized);
 
-        await using var context = contextFactory.Create();
-        var setting = await context.ApplicationSettings.FindAsync([SettingKey], cancellationToken);
-        if (setting is null)
-        {
-            context.ApplicationSettings.Add(new ApplicationSettingEntity
-            {
-                Key = SettingKey,
-                Value = value,
-                UpdatedAtUtc = DateTimeOffset.UtcNow
-            });
-        }
-        else
-        {
-            setting.Value = value;
-            setting.UpdatedAtUtc = DateTimeOffset.UtcNow;
-        }
-        await context.SaveChangesAsync(cancellationToken);
+        await ApplicationSettingStore.SaveAsync(contextFactory, SettingKey, value, cancellationToken);
     }
+
+    private static IReadOnlyList<string> NormalizeProviders(IReadOnlyList<string> providers) =>
+        providers.Select(SetupCatalog.CanonicalizeProvider).Distinct(StringComparer.Ordinal).ToArray();
 }

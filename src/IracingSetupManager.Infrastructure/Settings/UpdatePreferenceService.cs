@@ -1,5 +1,4 @@
 using IracingSetupManager.Infrastructure.Database;
-using IracingSetupManager.Infrastructure.Database.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace IracingSetupManager.Infrastructure.Settings;
@@ -42,14 +41,8 @@ public sealed class UpdatePreferenceService(ISetupDbContextFactory contextFactor
                 : $"La mise à jour vers {expected} n’a pas abouti. La version {installedVersion} est toujours installée.");
     }
 
-    private async Task SaveAsync(string key, string value, CancellationToken cancellationToken)
-    {
-        await using var context = contextFactory.Create();
-        var setting = await context.ApplicationSettings.FindAsync([key], cancellationToken);
-        if (setting is null) context.ApplicationSettings.Add(new ApplicationSettingEntity { Key = key, Value = value, UpdatedAtUtc = DateTimeOffset.UtcNow });
-        else { setting.Value = value; setting.UpdatedAtUtc = DateTimeOffset.UtcNow; }
-        await context.SaveChangesAsync(cancellationToken);
-    }
+    private Task SaveAsync(string key, string value, CancellationToken cancellationToken) =>
+        ApplicationSettingStore.SaveAsync(contextFactory, key, value, cancellationToken);
 }
 
 public sealed record UpdateVerificationResult(bool Success, Version ExpectedVersion, Version InstalledVersion, string Message);

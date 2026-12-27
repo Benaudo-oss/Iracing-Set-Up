@@ -1,19 +1,29 @@
 namespace IracingSetupManager.Infrastructure.Database;
 
-using System.Data;
 using Microsoft.EntityFrameworkCore;
+using IracingSetupManager.Core.Catalog;
 
 public sealed class SetupDatabase(ISetupDbContextFactory contextFactory)
 {
-    public const int CurrentSchemaVersion = 11;
+    public const int CurrentSchemaVersion = 12;
+    private const string MonitoredFileStateSchema =
+        """
+        CREATE TABLE IF NOT EXISTS "MonitoredFileStates" (
+            "PathKey" TEXT NOT NULL CONSTRAINT "PK_MonitoredFileStates" PRIMARY KEY,
+            "Length" INTEGER NOT NULL,
+            "LastWriteTimeUtcTicks" INTEGER NOT NULL,
+            "LastExaminedAtUtc" TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS "IX_MonitoredFileStates_LastExaminedAtUtc"
+            ON "MonitoredFileStates" ("LastExaminedAtUtc");
+        """;
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         await using var context = contextFactory.Create();
         await context.Database.EnsureCreatedAsync(cancellationToken);
         await ConfigureConnectionAsync(context, cancellationToken);
-        await context.Database.ExecuteSqlRawAsync(
-            """
+        const string initialSchema = $"""
             CREATE TABLE IF NOT EXISTS "SetupChangeHistory" (
                 "Id" INTEGER NOT NULL CONSTRAINT "PK_SetupChangeHistory" PRIMARY KEY AUTOINCREMENT,
                 "SetupId" TEXT NOT NULL,
@@ -51,45 +61,26 @@ public sealed class SetupDatabase(ISetupDbContextFactory contextFactory)
             );
             CREATE UNIQUE INDEX IF NOT EXISTS "IX_RecognitionAliases_Kind_NormalizedAlias"
                 ON "RecognitionAliases" ("Kind", "NormalizedAlias");
-            CREATE TABLE IF NOT EXISTS "MonitoredFileStates" (
-                "PathKey" TEXT NOT NULL CONSTRAINT "PK_MonitoredFileStates" PRIMARY KEY,
-                "Length" INTEGER NOT NULL,
-                "LastWriteTimeUtcTicks" INTEGER NOT NULL,
-                "LastExaminedAtUtc" TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS "IX_MonitoredFileStates_LastExaminedAtUtc"
-                ON "MonitoredFileStates" ("LastExaminedAtUtc");
+            {MonitoredFileStateSchema}
             CREATE TABLE IF NOT EXISTS "SchemaMigrations" (
                 "Version" INTEGER NOT NULL CONSTRAINT "PK_SchemaMigrations" PRIMARY KEY,
                 "AppliedAtUtc" TEXT NOT NULL
             );
-            """,
-            cancellationToken);
+            """;
+        await context.Database.ExecuteSqlRawAsync(initialSchema, cancellationToken);
         // Repair required columns from their physical schema instead of trusting only
         // the migration ledger. This also heals databases created by an interrupted update.
         await RepairRequiredSchemaAsync(context, cancellationToken);
         await ApplyPendingMigrationsAsync(context, cancellationToken);
     }
 
-    private static async Task ConfigureConnectionAsync(
+    private static Task ConfigureConnectionAsync(
         SetupDbContext context,
-        CancellationToken cancellationToken)
-    {
-        var connection = context.Database.GetDbConnection();
-        var shouldClose = connection.State != ConnectionState.Open;
-        if (shouldClose) await connection.OpenAsync(cancellationToken);
-        try
-        {
-            await using var command = connection.CreateCommand();
-            command.CommandText =
-                "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=15000; PRAGMA wal_autocheckpoint=1000;";
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
-        finally
-        {
-            if (shouldClose) await connection.CloseAsync();
-        }
-    }
+        CancellationToken cancellationToken) =>
+        ExecuteSetupSchemaCommandAsync(
+            context,
+            "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=15000; PRAGMA wal_autocheckpoint=1000;",
+            cancellationToken);
 
     public async Task<int> GetSchemaVersionAsync(CancellationToken cancellationToken = default)
     {
@@ -102,114 +93,56 @@ public sealed class SetupDatabase(ISetupDbContextFactory contextFactory)
         CancellationToken cancellationToken)
     {
         var version = await ReadSchemaVersionAsync(context, cancellationToken);
-        if (version < 1)
-        {
-            await RunMigrationAsync(context, 1, async () =>
+        if (version >= CurrentSchemaVersion) return;
+        (int Version, Func<Task> Apply)[] migrations =
+        [
+            (1, async () =>
             {
                 await EnsureSetupColumnAsync(context, "LastCopiedToIracingAtUtc", "TEXT NULL", cancellationToken);
                 await EnsureSetupColumnAsync(context, "IracingCopyCount", "INTEGER NOT NULL DEFAULT 0", cancellationToken);
                 await EnsureSetupColumnAsync(context, "LastCopiedToIracingTeamAtUtc", "TEXT NULL", cancellationToken);
                 await EnsureSetupColumnAsync(context, "IracingTeamCopyCount", "INTEGER NOT NULL DEFAULT 0", cancellationToken);
-            }, cancellationToken);
-            version = 1;
-        }
-
-        if (version < 2)
-        {
-            await RunMigrationAsync(
-                context,
-                2,
-                () => RemoveLegacyGarage61UploadSchemaAsync(context, cancellationToken),
-                cancellationToken);
-            version = 2;
-        }
-
-        if (version < 3)
-        {
-            await RunMigrationAsync(context, 3, async () =>
-            {
-                await context.Database.ExecuteSqlRawAsync(
-                    "UPDATE \"Setups\" SET \"Status\" = 'AVerifier' WHERE \"Status\" IN ('Nouveau', 'ACorriger');",
-                    cancellationToken);
-                await context.Database.ExecuteSqlRawAsync(
-                    "UPDATE \"SetupChangeHistory\" SET \"PreviousStatus\" = 'AVerifier' WHERE \"PreviousStatus\" IN ('Nouveau', 'ACorriger');",
-                    cancellationToken);
-                await context.Database.ExecuteSqlRawAsync(
-                    "UPDATE \"SetupChangeHistory\" SET \"NewStatus\" = 'AVerifier' WHERE \"NewStatus\" IN ('Nouveau', 'ACorriger');",
-                    cancellationToken);
-            }, cancellationToken);
-            version = 3;
-        }
-
-        if (version < 4)
-        {
-            await RunMigrationAsync(context, 4, () => Task.CompletedTask, cancellationToken);
-            version = 4;
-        }
-
-        if (version < 5)
-        {
-            await RunMigrationAsync(context, 5, async () =>
+            }),
+            (2, () => RemoveLegacyGarage61UploadSchemaAsync(context, cancellationToken)),
+            (3, () => context.Database.ExecuteSqlRawAsync(
+                """
+                UPDATE "Setups" SET "Status" = 'AVerifier' WHERE "Status" IN ('Nouveau', 'ACorriger');
+                UPDATE "SetupChangeHistory" SET "PreviousStatus" = 'AVerifier' WHERE "PreviousStatus" IN ('Nouveau', 'ACorriger');
+                UPDATE "SetupChangeHistory" SET "NewStatus" = 'AVerifier' WHERE "NewStatus" IN ('Nouveau', 'ACorriger');
+                """,
+                cancellationToken)),
+            (4, () => Task.CompletedTask),
+            (5, async () =>
             {
                 await EnsureSetupColumnAsync(context, "Week", "INTEGER NULL", cancellationToken);
                 await context.Database.ExecuteSqlRawAsync(
                     "CREATE INDEX IF NOT EXISTS \"IX_Setups_Season_Week\" ON \"Setups\" (\"Season\", \"Week\");",
                     cancellationToken);
-            }, cancellationToken);
-            version = 5;
-        }
-
-        if (version < 6)
-        {
-            await RunMigrationAsync(
-                context,
-                6,
-                () => RepairRequiredSchemaAsync(context, cancellationToken),
-                cancellationToken);
-            version = 6;
-        }
-
-        if (version < 7)
-        {
-            await RunMigrationAsync(context, 7, async () =>
+            }),
+            (6, () => RepairRequiredSchemaAsync(context, cancellationToken)),
+            (7, async () =>
             {
                 await EnsureSetupColumnAsync(context, "WeekKind", "TEXT NOT NULL DEFAULT 'Unknown'", cancellationToken);
                 await context.Database.ExecuteSqlRawAsync(
-                    "UPDATE \"Setups\" SET \"WeekKind\" = 'Numeric' WHERE \"Week\" BETWEEN 1 AND 13;",
-                    cancellationToken);
-                await context.Database.ExecuteSqlRawAsync(
-                    "CREATE INDEX IF NOT EXISTS \"IX_Setups_WeekKind_Week\" ON \"Setups\" (\"WeekKind\", \"Week\");",
+                    """
+                    UPDATE "Setups" SET "WeekKind" = 'Numeric' WHERE "Week" BETWEEN 1 AND 13;
+                    CREATE INDEX IF NOT EXISTS "IX_Setups_WeekKind_Week" ON "Setups" ("WeekKind", "Week");
+                    """,
                 cancellationToken);
-            }, cancellationToken);
-            version = 7;
-        }
-
-        if (version < 8)
+            }),
+            (8, () => EnsureMonitoredFileStateSchemaAsync(context, cancellationToken)),
+            (9, () => EnsureSetupSortKeySchemaAsync(context, cancellationToken)),
+            (10, () => EnsureSetupColumnAsync(context, "LastExportedAtUtc", "TEXT NULL", cancellationToken)),
+            (11, () => EnsureProviderDirectorySchemaAsync(context, cancellationToken)),
+            (12, () => context.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE \"Setups\" SET \"Provider\" = {SetupCatalog.PdsProviderName} WHERE \"Provider\" = 'PDS' COLLATE NOCASE;",
+                cancellationToken))
+        ];
+        foreach (var migration in migrations)
         {
-            await RunMigrationAsync(
-                context,
-                8,
-                () => EnsureMonitoredFileStateSchemaAsync(context, cancellationToken),
-                cancellationToken);
-            version = 8;
+            if (migration.Version > version)
+                await RunMigrationAsync(context, migration.Version, migration.Apply, cancellationToken);
         }
-
-        if (version < 9)
-        {
-            await RunMigrationAsync(
-                context,
-                9,
-                () => EnsureSetupSortKeySchemaAsync(context, cancellationToken),
-                cancellationToken);
-        }
-        if (version < 10)
-            await RunMigrationAsync(context, 10,
-                () => EnsureSetupColumnAsync(context, "LastExportedAtUtc", "TEXT NULL", cancellationToken),
-                cancellationToken);
-        if (version < 11)
-            await RunMigrationAsync(context, 11,
-                () => EnsureProviderDirectorySchemaAsync(context, cancellationToken),
-                cancellationToken);
     }
 
     private static async Task RepairRequiredSchemaAsync(
@@ -221,13 +154,11 @@ public sealed class SetupDatabase(ISetupDbContextFactory contextFactory)
         await EnsureSetupColumnAsync(context, "Week", "INTEGER NULL", cancellationToken);
         await EnsureSetupColumnAsync(context, "WeekKind", "TEXT NOT NULL DEFAULT 'Unknown'", cancellationToken);
         await context.Database.ExecuteSqlRawAsync(
-            "UPDATE \"Setups\" SET \"WeekKind\" = 'Numeric' WHERE \"Week\" BETWEEN 1 AND 13 AND \"WeekKind\" = 'Unknown';",
-            cancellationToken);
-        await context.Database.ExecuteSqlRawAsync(
-            "CREATE INDEX IF NOT EXISTS \"IX_Setups_Season_Week\" ON \"Setups\" (\"Season\", \"Week\");",
-            cancellationToken);
-        await context.Database.ExecuteSqlRawAsync(
-            "CREATE INDEX IF NOT EXISTS \"IX_Setups_WeekKind_Week\" ON \"Setups\" (\"WeekKind\", \"Week\");",
+            """
+            UPDATE "Setups" SET "WeekKind" = 'Numeric' WHERE "Week" BETWEEN 1 AND 13 AND "WeekKind" = 'Unknown';
+            CREATE INDEX IF NOT EXISTS "IX_Setups_Season_Week" ON "Setups" ("Season", "Week");
+            CREATE INDEX IF NOT EXISTS "IX_Setups_WeekKind_Week" ON "Setups" ("WeekKind", "Week");
+            """,
             cancellationToken);
         await EnsureMonitoredFileStateSchemaAsync(context, cancellationToken);
         await EnsureSetupSortKeySchemaAsync(context, cancellationToken);
@@ -255,23 +186,10 @@ public sealed class SetupDatabase(ISetupDbContextFactory contextFactory)
             cancellationToken);
     }
 
-    private static async Task EnsureMonitoredFileStateSchemaAsync(
+    private static Task EnsureMonitoredFileStateSchemaAsync(
         SetupDbContext context,
-        CancellationToken cancellationToken)
-    {
-        await context.Database.ExecuteSqlRawAsync(
-            """
-            CREATE TABLE IF NOT EXISTS "MonitoredFileStates" (
-                "PathKey" TEXT NOT NULL CONSTRAINT "PK_MonitoredFileStates" PRIMARY KEY,
-                "Length" INTEGER NOT NULL,
-                "LastWriteTimeUtcTicks" INTEGER NOT NULL,
-                "LastExaminedAtUtc" TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS "IX_MonitoredFileStates_LastExaminedAtUtc"
-                ON "MonitoredFileStates" ("LastExaminedAtUtc");
-            """,
-            cancellationToken);
-    }
+        CancellationToken cancellationToken) =>
+        context.Database.ExecuteSqlRawAsync(MonitoredFileStateSchema, cancellationToken);
 
     private static async Task RunMigrationAsync(
         SetupDbContext context,
@@ -287,41 +205,25 @@ public sealed class SetupDatabase(ISetupDbContextFactory contextFactory)
         await transaction.CommitAsync(cancellationToken);
     }
 
-    private static async Task<int> ReadSchemaVersionAsync(
+    private static Task<int> ReadSchemaVersionAsync(
         SetupDbContext context,
-        CancellationToken cancellationToken)
-    {
-        var connection = context.Database.GetDbConnection();
-        var shouldClose = connection.State != ConnectionState.Open;
-        if (shouldClose) await connection.OpenAsync(cancellationToken);
-        try
-        {
-            await using var command = connection.CreateCommand();
-            command.CommandText = "SELECT COALESCE(MAX(\"Version\"), 0) FROM \"SchemaMigrations\";";
-            var result = await command.ExecuteScalarAsync(cancellationToken);
-            return Convert.ToInt32(result, System.Globalization.CultureInfo.InvariantCulture);
-        }
-        finally
-        {
-            if (shouldClose) await connection.CloseAsync();
-        }
-    }
+        CancellationToken cancellationToken) =>
+        context.WithCommandAsync(
+            "SELECT COALESCE(MAX(\"Version\"), 0) FROM \"SchemaMigrations\";",
+            async command => Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken), System.Globalization.CultureInfo.InvariantCulture),
+            cancellationToken);
 
     private static async Task RemoveLegacyGarage61UploadSchemaAsync(
         SetupDbContext context,
         CancellationToken cancellationToken)
     {
         await context.Database.ExecuteSqlRawAsync(
-            "UPDATE \"Setups\" SET \"Status\" = 'Valide' WHERE \"Status\" IN ('EnvoyeVersGarage61', 'ErreurEnvoi');",
-            cancellationToken);
-        await context.Database.ExecuteSqlRawAsync(
-            "UPDATE \"SetupChangeHistory\" SET \"PreviousStatus\" = 'Valide' WHERE \"PreviousStatus\" IN ('EnvoyeVersGarage61', 'ErreurEnvoi');",
-            cancellationToken);
-        await context.Database.ExecuteSqlRawAsync(
-            "UPDATE \"SetupChangeHistory\" SET \"NewStatus\" = 'Valide' WHERE \"NewStatus\" IN ('EnvoyeVersGarage61', 'ErreurEnvoi');",
-            cancellationToken);
-        await context.Database.ExecuteSqlRawAsync(
-            "DROP INDEX IF EXISTS \"IX_Setups_IsPrivate_Garage61ExportApproved_Status\";",
+            """
+            UPDATE "Setups" SET "Status" = 'Valide' WHERE "Status" IN ('EnvoyeVersGarage61', 'ErreurEnvoi');
+            UPDATE "SetupChangeHistory" SET "PreviousStatus" = 'Valide' WHERE "PreviousStatus" IN ('EnvoyeVersGarage61', 'ErreurEnvoi');
+            UPDATE "SetupChangeHistory" SET "NewStatus" = 'Valide' WHERE "NewStatus" IN ('EnvoyeVersGarage61', 'ErreurEnvoi');
+            DROP INDEX IF EXISTS "IX_Setups_IsPrivate_Garage61ExportApproved_Status";
+            """,
             cancellationToken);
 
         string[] legacyColumns =
@@ -365,51 +267,24 @@ public sealed class SetupDatabase(ISetupDbContextFactory contextFactory)
             cancellationToken);
     }
 
-    private static async Task ExecuteSetupSchemaCommandAsync(
+    private static Task ExecuteSetupSchemaCommandAsync(
         SetupDbContext context,
         string sql,
-        CancellationToken cancellationToken)
-    {
-        var connection = context.Database.GetDbConnection();
-        var shouldClose = connection.State != ConnectionState.Open;
-        if (shouldClose) await connection.OpenAsync(cancellationToken);
-        try
-        {
-            await using var command = connection.CreateCommand();
-            command.CommandText = sql;
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
-        finally
-        {
-            if (shouldClose) await connection.CloseAsync();
-        }
-    }
+        CancellationToken cancellationToken) =>
+        context.WithCommandAsync(sql, command => command.ExecuteNonQueryAsync(cancellationToken), cancellationToken);
 
-    private static async Task<bool> SetupColumnExistsAsync(
+    private static Task<bool> SetupColumnExistsAsync(
         SetupDbContext context,
         string columnName,
-        CancellationToken cancellationToken)
-    {
-        var connection = context.Database.GetDbConnection();
-        var shouldClose = connection.State != ConnectionState.Open;
-        if (shouldClose) await connection.OpenAsync(cancellationToken);
-        try
-        {
-            await using var inspect = connection.CreateCommand();
-            inspect.CommandText = "PRAGMA table_info(\"Setups\");";
-            await using var reader = await inspect.ExecuteReaderAsync(cancellationToken);
-            while (await reader.ReadAsync(cancellationToken))
+        CancellationToken cancellationToken) =>
+        context.WithCommandAsync(
+            "PRAGMA table_info(\"Setups\");",
+            async command =>
             {
-                if (reader.GetString(1).Equals(columnName, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-        finally
-        {
-            if (shouldClose) await connection.CloseAsync();
-        }
-    }
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                    if (reader.GetString(1).Equals(columnName, StringComparison.OrdinalIgnoreCase)) return true;
+                return false;
+            },
+            cancellationToken);
 }

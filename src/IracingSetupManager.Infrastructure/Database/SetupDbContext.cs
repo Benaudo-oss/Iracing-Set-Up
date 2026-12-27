@@ -1,3 +1,5 @@
+using System.Data;
+using System.Data.Common;
 using IracingSetupManager.Infrastructure.Database.Entities;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +27,26 @@ public sealed class SetupDbContext(DbContextOptions<SetupDbContext> options) : D
     public DbSet<RecognitionAliasEntity> RecognitionAliases => Set<RecognitionAliasEntity>();
 
     public DbSet<MonitoredFileStateEntity> MonitoredFileStates => Set<MonitoredFileStateEntity>();
+
+    internal async Task<T> WithCommandAsync<T>(
+        string sql,
+        Func<DbCommand, Task<T>> execute,
+        CancellationToken cancellationToken)
+    {
+        var connection = Database.GetDbConnection();
+        var shouldClose = connection.State != ConnectionState.Open;
+        if (shouldClose) await connection.OpenAsync(cancellationToken);
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            return await execute(command);
+        }
+        finally
+        {
+            if (shouldClose) await connection.CloseAsync();
+        }
+    }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
         SaveChangesAsync(acceptAllChangesOnSuccess: true, cancellationToken);

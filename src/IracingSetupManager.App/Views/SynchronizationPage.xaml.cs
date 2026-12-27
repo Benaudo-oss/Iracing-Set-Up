@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using IracingSetupManager.Core.Setups;
+using IracingSetupManager.Core.Catalog;
 using IracingSetupManager.Infrastructure.Resilience;
 
 namespace IracingSetupManager.App.Views;
@@ -19,6 +20,8 @@ public sealed partial class SynchronizationPage : Page
     private readonly Dictionary<string, int> resultIndexes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, SynchronizationResultRow> allResultRows = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> resultOrder = [];
+    private readonly (CheckBox Box, string Value)[] providers;
+    private readonly (CheckBox Box, string Value)[] categories;
     private int visibleResultCapacity = ResultPageSize;
     private bool listening;
     private readonly SingleFlightGate incrementalLoadGate = new();
@@ -26,12 +29,21 @@ public sealed partial class SynchronizationPage : Page
     public SynchronizationPage()
     {
         InitializeComponent();
+        providers = [(HymoProvider, "HYMO"), (GoProvider, "GO Setups"), (GngProvider, "Grid & Go"),
+            (VrsProvider, "VRS"), (SrsProvider, "SRS"), (P1DoksProvider, "P1Doks"),
+            (CdaProvider, "Coach Dave Academy (CDA)"), (ApexProvider, "Apex"), (PdsProvider, SetupCatalog.PdsProviderName)];
+        PdsProvider.Content = SetupCatalog.PdsProviderName;
+        categories = [(Gt3Category, "GT3"), (Gt4Category, "GT4"), (GteCategory, "GTE"),
+            (Lmp2Category, "LMP2"), (Lmp3Category, "LMP3"), (GtpCategory, "GTP"), (PcupCategory, "PCUP"),
+            (TcrCategory, "TCR"), (CaterhamCategory, "CATERHAM"), (MonoplaceCategory, "MONOPLACE")];
         SynchronizationResultsList.ItemsSource = results;
         WeekFilter.ItemsSource = new[] { "Week" }
             .Concat(Enumerable.Range(1, 13).Select(week => $"Week {week:00}"))
             .Concat(["Week NEC", "Week inconnue", "Sans Week"])
             .ToList();
         WeekFilter.SelectedIndex = 0;
+        ResultFilter.ItemsSource = new[] { "Résultat", "Doublons", "Filtrés", "Erreurs" };
+        ResultFilter.SelectedIndex = 0;
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e) =>
@@ -89,21 +101,15 @@ public sealed partial class SynchronizationPage : Page
             ShowWarning("Une synchronisation est déjà en cours.");
             return;
         }
-        sessionSelection = ReadSelection();
-        await App.Services.SynchronizationSelection.SaveAsync(sessionSelection);
-        await App.Services.Monitoring.RefreshFoldersAsync();
+        await SaveSelectionAsync();
         if (string.IsNullOrWhiteSpace(await App.Services.ArchivePaths.GetAsync()))
         {
             ShowWarning("Choisissez d’abord le dossier d’archive dans les paramètres.");
             return;
         }
         App.Services.SynchronizationActivity.Clear();
-        results.Clear();
-        resultIndexes.Clear();
-        allResultRows.Clear();
-        resultOrder.Clear();
-        visibleResultCapacity = ResultPageSize;
-        EmptyResultsText.Visibility = Visibility.Visible;
+        ResetResults();
+        UpdateEmptyResults();
         SetRunningState(true);
         ProgressText.Text = "Recherche des fichiers…";
         ScanProgress.IsIndeterminate = true;
@@ -139,12 +145,8 @@ public sealed partial class SynchronizationPage : Page
     {
         if (App.Services.Monitoring.IsManualScanRunning) return;
         App.Services.SynchronizationActivity.Clear();
-        results.Clear();
-        resultIndexes.Clear();
-        allResultRows.Clear();
-        resultOrder.Clear();
-        visibleResultCapacity = ResultPageSize;
-        EmptyResultsText.Visibility = Visibility.Visible;
+        ResetResults();
+        UpdateEmptyResults();
         ProgressText.Text = "Progression";
         ProgressCountersText.Text = string.Empty;
         CurrentFileText.Text = string.Empty;
@@ -200,21 +202,14 @@ public sealed partial class SynchronizationPage : Page
 
     private void OnOpenSettings(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(SettingsPage));
 
-    private void OnSelectAllProviders(object sender, RoutedEventArgs e) => SetProviderSelection(true);
-    private void OnClearProviders(object sender, RoutedEventArgs e) => SetProviderSelection(false);
-    private void OnSelectAllCategories(object sender, RoutedEventArgs e) => SetCategorySelection(true);
-    private void OnClearCategories(object sender, RoutedEventArgs e) => SetCategorySelection(false);
+    private void OnSelectAllProviders(object sender, RoutedEventArgs e) => SetAllChecked(providers, true);
+    private void OnClearProviders(object sender, RoutedEventArgs e) => SetAllChecked(providers, false);
+    private void OnSelectAllCategories(object sender, RoutedEventArgs e) => SetAllChecked(categories, true);
+    private void OnClearCategories(object sender, RoutedEventArgs e) => SetAllChecked(categories, false);
 
-    private void SetProviderSelection(bool selected)
+    private static void SetAllChecked((CheckBox Box, string Value)[] items, bool selected)
     {
-        foreach (var button in new[] { HymoProvider, GoProvider, GngProvider, VrsProvider, SrsProvider, P1DoksProvider, CdaProvider })
-            button.IsChecked = selected;
-    }
-
-    private void SetCategorySelection(bool selected)
-    {
-        foreach (var button in new[] { Gt3Category, Gt4Category, GteCategory, Lmp2Category, Lmp3Category, GtpCategory, PcupCategory, TcrCategory, CaterhamCategory, MonoplaceCategory })
-            button.IsChecked = selected;
+        foreach (var item in items) item.Box.IsChecked = selected;
     }
 
     private void OnProgressChanged(object? sender, SynchronizationProgress progress)
@@ -231,7 +226,7 @@ public sealed partial class SynchronizationPage : Page
         var row = SynchronizationResultRow.From(progress);
         if (!allResultRows.ContainsKey(progress.FilePath)) resultOrder.Add(progress.FilePath);
         allResultRows[progress.FilePath] = row;
-        if (MatchesWeek(row))
+        if (MatchesResultFilters(row))
         {
             if (resultIndexes.TryGetValue(progress.FilePath, out var index)) results[index] = row;
             else if (results.Count < visibleResultCapacity)
@@ -241,7 +236,7 @@ public sealed partial class SynchronizationPage : Page
             }
         }
         else if (resultIndexes.TryGetValue(progress.FilePath, out var visibleIndex)) RemoveVisibleResultAt(visibleIndex);
-        EmptyResultsText.Visibility = Visibility.Collapsed;
+        UpdateEmptyResults();
         if (progress.RowOnly) return;
         ProgressText.Text = progress.Automatic ? "Progression automatique" : "Progression manuelle";
         CurrentFileText.Text = row.FileName;
@@ -270,13 +265,18 @@ public sealed partial class SynchronizationPage : Page
         ProgressCountersText.Text = $"{completed}/{total} analysés · {imported} importés · {duplicates} doublons · {ignored} ignorés · {errors} erreurs";
     }
 
-    private void ReloadStoredResults()
+    private void ResetResults()
     {
         results.Clear();
         resultIndexes.Clear();
         allResultRows.Clear();
         resultOrder.Clear();
         visibleResultCapacity = ResultPageSize;
+    }
+
+    private void ReloadStoredResults()
+    {
+        ResetResults();
         foreach (var progress in App.Services.SynchronizationActivity.Snapshot())
         {
             var row = SynchronizationResultRow.From(progress);
@@ -284,10 +284,9 @@ public sealed partial class SynchronizationPage : Page
             resultOrder.Add(progress.FilePath);
         }
         RebuildVisibleResults();
-        EmptyResultsText.Visibility = results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void OnWeekFilterChanged(object sender, SelectionChangedEventArgs e)
+    private void OnResultFiltersChanged(object sender, SelectionChangedEventArgs e)
     {
         visibleResultCapacity = ResultPageSize;
         RebuildVisibleResults();
@@ -298,18 +297,32 @@ public sealed partial class SynchronizationPage : Page
         (row.Archive?.Weeks.Contains(selected, StringComparer.OrdinalIgnoreCase)
             ?? row.WeekDisplay.Equals(selected, StringComparison.OrdinalIgnoreCase));
 
+    private bool MatchesResultFilters(SynchronizationResultRow row) =>
+        MatchesWeek(row) && (ResultFilter.SelectedItem switch
+        {
+            "Doublons" => row.Archive is { } archive
+                ? archive.Duplicates > 0
+                : row.StateCode == SynchronizationFileState.Duplicate,
+            "Filtrés" => row.Archive is { } archive
+                ? archive.Filtered > 0 || archive.Unsupported > 0
+                : row.StateCode is SynchronizationFileState.Filtered or SynchronizationFileState.Unsupported,
+            "Erreurs" => row.StateCode == SynchronizationFileState.Error,
+            _ => true
+        });
+
+    private void UpdateEmptyResults()
+    {
+        EmptyResultsText.Text = allResultRows.Count == 0
+            ? "Aucun fichier traité pour le moment."
+            : "Aucun résultat ne correspond aux filtres.";
+        EmptyResultsText.Visibility = results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void RebuildVisibleResults()
     {
         results.Clear();
         resultIndexes.Clear();
-        foreach (var path in resultOrder)
-        {
-            if (!allResultRows.TryGetValue(path, out var row) || !MatchesWeek(row)) continue;
-            resultIndexes[path] = results.Count;
-            results.Add(row);
-            if (results.Count >= visibleResultCapacity) break;
-        }
-        EmptyResultsText.Visibility = results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        AppendVisibleResults();
     }
 
     private void AppendVisibleResults()
@@ -317,11 +330,11 @@ public sealed partial class SynchronizationPage : Page
         foreach (var path in resultOrder)
         {
             if (results.Count >= visibleResultCapacity) break;
-            if (resultIndexes.ContainsKey(path) || !allResultRows.TryGetValue(path, out var row) || !MatchesWeek(row)) continue;
+            if (resultIndexes.ContainsKey(path) || !allResultRows.TryGetValue(path, out var row) || !MatchesResultFilters(row)) continue;
             resultIndexes[path] = results.Count;
             results.Add(row);
         }
-        EmptyResultsText.Visibility = results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateEmptyResults();
     }
 
     private void RemoveVisibleResultAt(int index)
@@ -380,27 +393,18 @@ public sealed partial class SynchronizationPage : Page
         ActionInfo.IsOpen = true;
     }
 
-    private SynchronizationSelection ReadSelection() => new(
-        SelectedValues((HymoProvider, "HYMO"), (GoProvider, "GO Setups"), (GngProvider, "Grid & Go"),
-            (VrsProvider, "VRS"), (SrsProvider, "SRS"), (P1DoksProvider, "P1Doks"),
-            (CdaProvider, "Coach Dave Academy (CDA)")),
-        SelectedValues((Gt3Category, "GT3"), (Gt4Category, "GT4"), (GteCategory, "GTE"),
-            (Lmp2Category, "LMP2"), (Lmp3Category, "LMP3"), (GtpCategory, "GTP"), (PcupCategory, "PCUP"), (TcrCategory, "TCR"), (CaterhamCategory, "CATERHAM"), (MonoplaceCategory, "MONOPLACE")));
+    private SynchronizationSelection ReadSelection() => new(SelectedValues(providers), SelectedValues(categories));
 
     private void ApplySelection(SynchronizationSelection selection)
     {
-        SetChecked(selection.Providers, (HymoProvider, "HYMO"), (GoProvider, "GO Setups"),
-            (GngProvider, "Grid & Go"), (VrsProvider, "VRS"), (SrsProvider, "SRS"),
-            (P1DoksProvider, "P1Doks"), (CdaProvider, "Coach Dave Academy (CDA)"));
-        SetChecked(selection.Categories, (Gt3Category, "GT3"), (Gt4Category, "GT4"),
-            (GteCategory, "GTE"), (Lmp2Category, "LMP2"), (Lmp3Category, "LMP3"),
-            (GtpCategory, "GTP"), (PcupCategory, "PCUP"), (TcrCategory, "TCR"), (CaterhamCategory, "CATERHAM"), (MonoplaceCategory, "MONOPLACE"));
+        SetChecked(selection.Providers, providers);
+        SetChecked(selection.Categories, categories);
     }
 
-    private static IReadOnlyList<string> SelectedValues(params (CheckBox Box, string Value)[] items) =>
+    private static IReadOnlyList<string> SelectedValues((CheckBox Box, string Value)[] items) =>
         items.Where(item => item.Box.IsChecked == true).Select(item => item.Value).ToList();
 
-    private static void SetChecked(IReadOnlyList<string> selected, params (CheckBox Box, string Value)[] items)
+    private static void SetChecked(IReadOnlyList<string> selected, (CheckBox Box, string Value)[] items)
     {
         var values = selected.ToHashSet(StringComparer.Ordinal);
         foreach (var item in items) item.Box.IsChecked = values.Contains(item.Value);
@@ -422,32 +426,18 @@ public sealed partial class SynchronizationPage : Page
         public IReadOnlyList<string> FilteredEntries => Archive?.FilteredEntries ?? [];
         public Visibility FilteredEntriesVisibility => FilteredEntries.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        public SolidColorBrush StateBackground => LibraryPage.Brush(StateCode switch
-        {
-            SynchronizationFileState.Imported => "#FF173C26",
-            SynchronizationFileState.Duplicate => "#FF183852",
-            SynchronizationFileState.Error => "#FF4B2222",
-            SynchronizationFileState.Filtered or SynchronizationFileState.Unsupported => "#FF493313",
-            _ => "#FF292D34"
-        });
+        public SolidColorBrush StateBackground => LibraryPage.Brush(StateColors.Background);
+        public SolidColorBrush StateBorder => LibraryPage.Brush(StateColors.Border);
+        public SolidColorBrush StateForeground => LibraryPage.Brush(StateColors.Foreground);
 
-        public SolidColorBrush StateBorder => LibraryPage.Brush(StateCode switch
+        private (string Background, string Border, string Foreground) StateColors => StateCode switch
         {
-            SynchronizationFileState.Imported => "#FF28643B",
-            SynchronizationFileState.Duplicate => "#FF285D84",
-            SynchronizationFileState.Error => "#FF773331",
-            SynchronizationFileState.Filtered or SynchronizationFileState.Unsupported => "#FF78541C",
-            _ => "#FF454B55"
-        });
-
-        public SolidColorBrush StateForeground => LibraryPage.Brush(StateCode switch
-        {
-            SynchronizationFileState.Imported => "#FFA9E8B3",
-            SynchronizationFileState.Duplicate => "#FFA9D8FF",
-            SynchronizationFileState.Error => "#FFFFAAA5",
-            SynchronizationFileState.Filtered or SynchronizationFileState.Unsupported => "#FFFFD18A",
-            _ => "#FFE2E6EC"
-        });
+            SynchronizationFileState.Imported => ("#FF173C26", "#FF28643B", "#FFA9E8B3"),
+            SynchronizationFileState.Duplicate => ("#FF183852", "#FF285D84", "#FFA9D8FF"),
+            SynchronizationFileState.Error => ("#FF4B2222", "#FF773331", "#FFFFAAA5"),
+            SynchronizationFileState.Filtered or SynchronizationFileState.Unsupported => ("#FF493313", "#FF78541C", "#FFFFD18A"),
+            _ => ("#FF292D34", "#FF454B55", "#FFE2E6EC")
+        };
 
         public static SynchronizationResultRow From(SynchronizationProgress progress) => new(
             progress.FilePath,

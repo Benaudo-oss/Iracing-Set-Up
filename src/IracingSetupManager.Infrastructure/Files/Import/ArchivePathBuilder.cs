@@ -17,7 +17,7 @@ public sealed class ArchivePathBuilder
             SetupWeekPresentation.Display(metadata.Week, metadata.EffectiveWeekKind),
             SanitizeFolder(SetupCatalog.CanonicalizeTrack(metadata.Track)),
             SetupMetadataAnalyzer.ResolveIracingFolderName(metadata.Car, []) ?? SanitizeFolder(metadata.Car),
-            SanitizeFolder(SetupCatalog.CanonicalizeProvider(metadata.Provider)));
+            SanitizeFolder(SetupCatalog.GetProviderFolderName(SetupCatalog.CanonicalizeProvider(metadata.Provider))));
     }
 
 

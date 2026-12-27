@@ -1,7 +1,6 @@
 using System.Text.Json;
 using IracingSetupManager.Infrastructure.Database;
-using IracingSetupManager.Infrastructure.Database.Entities;
-using Microsoft.EntityFrameworkCore;
+using IracingSetupManager.Infrastructure.Settings;
 
 namespace IracingSetupManager.Infrastructure.Iracing;
 
@@ -13,11 +12,7 @@ public sealed class IracingPathLayoutService(ISetupDbContextFactory contextFacto
 
     public async Task<IReadOnlyList<string>> GetAsync(CancellationToken cancellationToken = default)
     {
-        await using var context = contextFactory.Create();
-        var json = await context.ApplicationSettings.AsNoTracking()
-            .Where(item => item.Key == SettingKey)
-            .Select(item => item.Value)
-            .SingleOrDefaultAsync(cancellationToken);
+        var json = await ApplicationSettingStore.ReadAsync(contextFactory, SettingKey, cancellationToken);
         if (string.IsNullOrWhiteSpace(json)) return DefaultLayout;
 
         try
@@ -43,17 +38,7 @@ public sealed class IracingPathLayoutService(ISetupDbContextFactory contextFacto
         if (!IsValid(layout))
             throw new ArgumentException("L’arborescence doit contenir une seule fois Saison, Circuit, Fournisseur et Week.", nameof(layout));
 
-        await using var context = contextFactory.Create();
-        var setting = await context.ApplicationSettings.FindAsync([SettingKey], cancellationToken);
-        var value = JsonSerializer.Serialize(layout);
-        if (setting is null)
-            context.ApplicationSettings.Add(new ApplicationSettingEntity { Key = SettingKey, Value = value, UpdatedAtUtc = DateTimeOffset.UtcNow });
-        else
-        {
-            setting.Value = value;
-            setting.UpdatedAtUtc = DateTimeOffset.UtcNow;
-        }
-        await context.SaveChangesAsync(cancellationToken);
+        await ApplicationSettingStore.SaveAsync(contextFactory, SettingKey, JsonSerializer.Serialize(layout), cancellationToken);
     }
 
     private static bool IsValid(IReadOnlyCollection<string>? layout) =>

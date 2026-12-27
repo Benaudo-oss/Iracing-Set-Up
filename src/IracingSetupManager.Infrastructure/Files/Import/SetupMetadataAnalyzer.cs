@@ -432,12 +432,13 @@ public sealed partial class SetupMetadataAnalyzer(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         var fileName = Path.GetFileNameWithoutExtension(filePath);
+        var fileTokens = Tokenize(fileName);
         var namePath = directory is null ? filePath : Path.GetFileName(filePath);
         var tokens = Tokenize(namePath);
         var trackTitanFolders = GetTrackTitanFolders(filePath, out var trackTitanCar);
 
         var provider = directory?.Provider ?? SetupCatalog.CanonicalizeProvider(
-            FindProvider(Tokenize(fileName)) ?? EmptyAsNull(defaults?.Provider)
+            FindProvider(fileTokens) ?? EmptyAsNull(defaults?.Provider)
             ?? FindGridAndGoFolder(filePath) ?? FindProvider(tokens) ?? Unknown);
         var learnedCar = recognitionAliases?.Find(RecognitionAliasKind.Car, fileName);
         var learnedCarDefinition = SetupCatalog.Cars.FirstOrDefault(item =>
@@ -451,6 +452,10 @@ public sealed partial class SetupMetadataAnalyzer(
                     ? (Car: trackTitanCar.DisplayName, Category: trackTitanCar.Category)
                     : explicitCar.Car is not null ? explicitCar : FindCarByBrand(fileName, tokens, provider);
         var detectedCategory = carMatch.Category ?? FindCategory(namePath, tokens);
+        var usesGt3BrandAliases = provider is SetupCatalog.PdsProviderName or "Apex";
+        if (detectedCategory is null && usesGt3BrandAliases &&
+            fileTokens.Contains("GTS", StringComparer.OrdinalIgnoreCase))
+            detectedCategory = "GT3";
         var category = detectedCategory ?? EmptyAsNull(archiveContext?.Category) ?? defaults?.Category ?? Unknown;
         var archiveCar = category.Equals(archiveContext?.Category, StringComparison.OrdinalIgnoreCase)
             ? EmptyAsNull(archiveContext?.Car) : null;
@@ -458,6 +463,8 @@ public sealed partial class SetupMetadataAnalyzer(
         var car = carMatch.Car
             ?? archiveCar
             ?? EmptyAsNull(defaults?.Car)
+            ?? (usesGt3BrandAliases && category.Equals("GT3", StringComparison.OrdinalIgnoreCase)
+                ? FindUniqueGt3Brand(fileTokens) : null)
             ?? FindGoSetupsGt3Brand(filePath, provider, category)
             ?? InferOnlyCarForCategory(category)
             ?? Unknown;
@@ -709,13 +716,18 @@ public sealed partial class SetupMetadataAnalyzer(
             !category.Equals("GT3", StringComparison.OrdinalIgnoreCase))
             return null;
 
-        var matches = Tokenize(Path.GetFileNameWithoutExtension(filePath))
+        return FindUniqueGt3Brand(Tokenize(Path.GetFileNameWithoutExtension(filePath))
             .Select(token => token.ToUpperInvariant() switch
             {
                 "PORK" => "Porsche",
                 "MACA" => "McLaren",
                 _ => token
-            })
+            }));
+    }
+
+    private static string? FindUniqueGt3Brand(IEnumerable<string> tokens)
+    {
+        var matches = tokens
             .Select(token => Gt3Brands.GetValueOrDefault(token).Car)
             .OfType<string>()
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -865,6 +877,9 @@ public sealed partial class SetupMetadataAnalyzer(
     {
         foreach (var token in tokens)
         {
+            if (token.Equals("PDS", StringComparison.OrdinalIgnoreCase)) return SetupCatalog.PdsProviderName;
+            if (token.Equals("Apex", StringComparison.OrdinalIgnoreCase)) return "Apex";
+
             if (token.Contains("HYMO", StringComparison.OrdinalIgnoreCase))
             {
                 return "HYMO";

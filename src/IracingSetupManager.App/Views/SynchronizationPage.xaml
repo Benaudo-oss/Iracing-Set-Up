@@ -45,14 +45,16 @@
                         </Grid>
                         <Grid ColumnSpacing="10" RowSpacing="10">
                             <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+                            <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
                             <CheckBox x:Name="HymoProvider" Content="HYMO" Style="{StaticResource SelectionTileStyle}" />
                             <CheckBox x:Name="GoProvider" Grid.Column="1" Content="GO Setups" Style="{StaticResource SelectionTileStyle}" />
                             <CheckBox x:Name="GngProvider" Grid.Row="1" Content="Grid &amp; Go" Style="{StaticResource SelectionTileStyle}" />
                             <CheckBox x:Name="VrsProvider" Grid.Row="1" Grid.Column="1" Content="VRS" Style="{StaticResource SelectionTileStyle}" />
                             <CheckBox x:Name="SrsProvider" Grid.Row="2" Content="SRS" Style="{StaticResource SelectionTileStyle}" />
                             <CheckBox x:Name="P1DoksProvider" Grid.Row="2" Grid.Column="1" Content="P1Doks" Style="{StaticResource SelectionTileStyle}" />
-                            <CheckBox x:Name="CdaProvider" Grid.Row="3" Grid.ColumnSpan="2" Content="Coach Dave Academy (CDA)" Style="{StaticResource SelectionTileStyle}" />
+                            <CheckBox x:Name="CdaProvider" Grid.Row="3" Content="CDA (Coach Dave Academy)" Style="{StaticResource SelectionTileStyle}" />
+                            <CheckBox x:Name="ApexProvider" Grid.Row="3" Grid.Column="1" Content="Apex" Style="{StaticResource SelectionTileStyle}" />
+                            <CheckBox x:Name="PdsProvider" Grid.Row="4" Grid.ColumnSpan="2" Style="{StaticResource SelectionTileStyle}" />
                         </Grid>
                     </StackPanel>
                 </Border>
@@ -108,7 +110,8 @@
                     <ProgressBar x:Name="ScanProgress" Minimum="0" Maximum="1" Value="0" Foreground="{StaticResource PaddockAccentBrush}" />
                     <TextBlock x:Name="CurrentFileText" Opacity="0.65" TextTrimming="CharacterEllipsis" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-                        <ComboBox x:Name="WeekFilter" Width="190" PlaceholderText="Week" SelectionChanged="OnWeekFilterChanged" />
+                        <ComboBox x:Name="WeekFilter" Width="190" PlaceholderText="Week" SelectionChanged="OnResultFiltersChanged" />
+                        <ComboBox x:Name="ResultFilter" Width="160" PlaceholderText="Résultat" SelectionChanged="OnResultFiltersChanged" />
                         <Button Content="Sélectionner les doublons" Style="{StaticResource GraySecondaryButtonStyle}" Click="OnSelectDuplicates" />
                         <Button Content="Supprimer les doublons sélectionnés" Style="{StaticResource RedDangerButtonStyle}" Click="OnDeleteDuplicates" />
                     </StackPanel>

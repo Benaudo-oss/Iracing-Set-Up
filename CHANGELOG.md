@@ -5,6 +5,13 @@ utilise le versionnement sémantique.
 
 ## [Non publié]
 
+# 2.11.0.0
+
+- **Fournisseurs** : ajout de PDS (Pure Driving School) et d’Apex dans Synchronisation. L’abréviation `PDS` reste reconnue dans les fichiers et les réglages existants ; les dossiers `PDS` sont conservés.
+- **Reconnaissance GT3** : chez PDS et Apex, `GTS` indique la catégorie GT3 si elle n’est pas déjà connue. Une fois la catégorie GT3 établie, une marque non ambiguë permet de reconnaître le modèle.
+- **Résultats de synchronisation** : nouveau filtre Doublons, Filtrés et Erreurs, combinable avec le filtre Week. Libellés CDA et PDS harmonisés.
+- **Maintenance** : mutualisation de la pagination, des filtres, du choix de la Week, des réglages et de la gestion des copies G61, sans changement des règles existantes.
+
 # 2.10.0.0
 
 Cette version mineure reprend les nouveautés de la 2.9.12.54, qui reste disponible telle quelle.

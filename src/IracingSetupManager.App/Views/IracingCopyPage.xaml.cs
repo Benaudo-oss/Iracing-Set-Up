@@ -5,11 +5,9 @@ using IracingSetupManager.Infrastructure.Iracing;
 using IracingSetupManager.Core.Setups;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using System.ComponentModel;
 using Microsoft.UI.Xaml.Navigation;
 using IracingSetupManager.App.Services;
-using IracingSetupManager.Infrastructure.Resilience;
 
 namespace IracingSetupManager.App.Views;
 
@@ -20,24 +18,30 @@ public sealed partial class IracingCopyPage : Page
     private readonly ObservableCollection<CopyRow> rows = [];
     private readonly HashSet<Guid> loadedIds = [];
     private readonly Dictionary<Guid, CopyRow> selectedRows = [];
-    private readonly SemaphoreSlim pageLoadLock = new(1, 1);
-    private readonly SingleFlightGate incrementalLoadGate = new();
-    private bool isPageActive;
+    private readonly SetupTablePager pager;
+    private readonly TableFilter[] filters;
     private List<CopyRow> previewRows = [];
     private bool filtersReady;
     private bool previewMode;
     private bool isTeam;
     private string? teamName;
-    private int totalCount;
-    private int queryVersion;
     private SetupFilterOptions? filterOptions;
-    private CancellationTokenSource? searchDelayCancellation;
-    private CancellationTokenSource? pageLoadCancellation;
     private bool restoringSelection;
 
     public IracingCopyPage()
     {
+        pager = new(() => rows.Count, CreatePageRequest, ShowPage, () => previewMode);
         InitializeComponent();
+        filters =
+        [
+            new("provider", "Fournisseur", ProviderFilter, 0),
+            new("category", "Catégorie", CategoryFilter, 0),
+            new("season", "Saison", SeasonFilter, 0),
+            new("week", "Week", WeekFilter, 0),
+            new("car", "Voiture", CarFilter, 0),
+            new("track", "Circuit", TrackFilter, 0),
+            new("copy-status", "État", CopyStatusFilter, 2)
+        ];
         SetupList.ItemsSource = rows;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -51,17 +55,13 @@ public sealed partial class IracingCopyPage : Page
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        isPageActive = true;
+        pager.IsActive = true;
         await UiOperation.RunAsync(LoadPageAsync, "Impossible de charger les setups validés", ActionInfo);
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        isPageActive = false;
-        Interlocked.Increment(ref queryVersion);
-        incrementalLoadGate.Exit();
-        searchDelayCancellation?.Cancel();
-        pageLoadCancellation?.Cancel();
+        pager.Deactivate();
     }
 
     private async Task LoadPageAsync()
@@ -154,54 +154,24 @@ public sealed partial class IracingCopyPage : Page
     private async void OnFilterChanged(object sender, object e)
     {
         if (!filtersReady) return;
-        if (sender is TextBox)
-        {
-            searchDelayCancellation?.Cancel();
-            var cancellation = searchDelayCancellation = new CancellationTokenSource();
-            try
-            {
-                await Task.Delay(300, cancellation.Token);
-                if (!cancellation.IsCancellationRequested)
-                    await UiOperation.RunAsync(ApplyFiltersAsync, "Impossible d’appliquer la recherche", ActionInfo);
-            }
-            catch (OperationCanceledException) { }
-            return;
-        }
-        await UiOperation.RunAsync(ApplyFiltersAsync, "Impossible d’appliquer les filtres", ActionInfo);
+        if (sender is TextBox) await pager.DebounceSearchAsync(ApplyFiltersAsync, ActionInfo);
+        else await UiOperation.RunAsync(ApplyFiltersAsync, "Impossible d’appliquer les filtres", ActionInfo);
     }
 
-    private async void OnClearFilters(object sender, RoutedEventArgs e)
-    {
-        filtersReady = false;
-        SearchBox.Text = string.Empty;
-        ProviderFilter.SelectedIndex = 0;
-        CategoryFilter.SelectedIndex = 0;
-        SeasonFilter.SelectedIndex = 0;
-        WeekFilter.SelectedIndex = 0;
-        CarFilter.SelectedIndex = 0;
-        TrackFilter.SelectedIndex = 0;
-        CopyStatusFilter.SelectedIndex = 2;
-        filtersReady = true;
-        await UiOperation.RunAsync(ApplyFiltersAsync, "Impossible d’effacer les filtres", ActionInfo);
-    }
+    private async void OnClearFilters(object sender, RoutedEventArgs e) =>
+        await ClearFilterAsync();
 
     private async void OnRemoveFilter(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string key }) return;
+        if (sender is Button { Tag: string key }) await ClearFilterAsync(key);
+    }
+
+    private async Task ClearFilterAsync(string? key = null)
+    {
         filtersReady = false;
-        switch (key)
-        {
-            case "search": SearchBox.Text = string.Empty; break;
-            case "provider": ProviderFilter.SelectedIndex = 0; break;
-            case "category": CategoryFilter.SelectedIndex = 0; break;
-            case "season": SeasonFilter.SelectedIndex = 0; break;
-            case "week": WeekFilter.SelectedIndex = 0; break;
-            case "car": CarFilter.SelectedIndex = 0; break;
-            case "track": TrackFilter.SelectedIndex = 0; break;
-            case "copy-status": CopyStatusFilter.SelectedIndex = 2; break;
-        }
-        filtersReady = true;
-        await UiOperation.RunAsync(ApplyFiltersAsync, "Impossible de retirer le filtre", ActionInfo);
+        try { FilterPresentation.Clear(SearchBox, filters, key); }
+        finally { filtersReady = true; }
+        await UiOperation.RunAsync(ApplyFiltersAsync, key is null ? "Impossible d’effacer les filtres" : "Impossible de retirer le filtre", ActionInfo);
     }
 
     private async void OnCreatePreview(object sender, RoutedEventArgs e) =>
@@ -398,44 +368,27 @@ public sealed partial class IracingCopyPage : Page
                 .Any(value => value.Contains(search, StringComparison.CurrentCultureIgnoreCase))))
             .ToList();
         ReplaceRows(filtered);
-        totalCount = previewRows.Count;
+        pager.TotalCount = previewRows.Count;
         UpdateResultPresentation();
         RebuildActiveFilters();
     }
 
-    private async Task ResetPagesAsync()
+    private Task ResetPagesAsync() => pager.ResetAsync(() =>
     {
-        var version = Interlocked.Increment(ref queryVersion);
-        pageLoadCancellation?.Cancel();
-        pageLoadCancellation = new CancellationTokenSource();
         ClearVisibleRows();
         loadedIds.Clear();
-        totalCount = 0;
         UpdateResultPresentation();
         RebuildActiveFilters();
-        await LoadNextPageAsync(version, pageLoadCancellation.Token);
-    }
+    });
 
-    private async Task LoadNextPageAsync(int version, CancellationToken cancellationToken)
+    private void ShowPage(SetupPage page)
     {
-        if (previewMode || rows.Count >= totalCount && totalCount > 0) return;
-        try { await pageLoadLock.WaitAsync(cancellationToken); }
-        catch (OperationCanceledException) { return; }
-        try
+        foreach (var setup in page.Items)
         {
-            if (version != queryVersion || previewMode || rows.Count >= totalCount && totalCount > 0) return;
-            var page = await App.Services.QueryService.GetPageAsync(CreatePageRequest(rows.Count), cancellationToken);
-            if (!isPageActive || version != queryVersion || cancellationToken.IsCancellationRequested) return;
-            totalCount = page.TotalCount;
-            foreach (var setup in page.Items)
-            {
-                if (loadedIds.Add(setup.Id)) rows.Add(CopyRow.FromSetup(setup, isTeam));
-            }
-            RestoreVisibleSelection();
-            UpdateResultPresentation();
+            if (loadedIds.Add(setup.Id)) rows.Add(CopyRow.FromSetup(setup, isTeam));
         }
-        catch (OperationCanceledException) { }
-        finally { pageLoadLock.Release(); }
+        RestoreVisibleSelection();
+        UpdateResultPresentation();
     }
 
     private SetupPageRequest CreatePageRequest(int skip) => new(
@@ -452,25 +405,8 @@ public sealed partial class IracingCopyPage : Page
         CopyState: Selection(CopyStatusFilter),
         TeamCopy: isTeam);
 
-    private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
-    {
-        if (!isPageActive || previewMode || args.InRecycleQueue || args.ItemIndex < rows.Count - 20 ||
-            rows.Count >= totalCount || !incrementalLoadGate.TryEnter()) return;
-        var version = queryVersion;
-        var cancellationToken = pageLoadCancellation?.Token ?? CancellationToken.None;
-        if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, async () =>
-        {
-            try
-            {
-                if (!isPageActive || version != queryVersion || cancellationToken.IsCancellationRequested) return;
-                await UiOperation.RunAsync(
-                    () => LoadNextPageAsync(version, cancellationToken),
-                    "Impossible de charger la suite des setups validés",
-                    ActionInfo);
-            }
-            finally { incrementalLoadGate.Exit(); }
-        })) incrementalLoadGate.Exit();
-    }
+    private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args) =>
+        pager.LoadNearEnd(DispatcherQueue, args, "Impossible de charger la suite des setups validés", ActionInfo);
 
     private void ReplaceRows(IEnumerable<CopyRow> replacement)
     {
@@ -508,25 +444,13 @@ public sealed partial class IracingCopyPage : Page
     private void UpdateResultPresentation()
     {
         SelectionSummary.Text = previewMode
-            ? $"Aperçu : {rows.Count}/{totalCount} fichier(s), {rows.Count(item => item.HasConflict)} conflit(s) affiché(s)"
-            : $"{rows.Count} chargé{(rows.Count > 1 ? "s" : string.Empty)} sur {totalCount} setup(s) validé(s)";
-        ResultCountText.Text = $"{rows.Count} affiché{(rows.Count > 1 ? "s" : string.Empty)} sur {totalCount}";
+            ? $"Aperçu : {rows.Count}/{pager.TotalCount} fichier(s), {rows.Count(item => item.HasConflict)} conflit(s) affiché(s)"
+            : $"{rows.Count} chargé{(rows.Count > 1 ? "s" : string.Empty)} sur {pager.TotalCount} setup(s) validé(s)";
+        ResultCountText.Text = FilterPresentation.CountText(rows.Count, pager.TotalCount);
     }
 
-    private void RebuildActiveFilters()
-    {
-        var search = SearchBox.Text.Trim();
-        var active = new List<(string Key, string Label)>();
-        if (!string.IsNullOrWhiteSpace(search)) active.Add(("search", $"Recherche : {search}"));
-        AddActive(active, "provider", "Fournisseur", Selection(ProviderFilter));
-        AddActive(active, "category", "Catégorie", Selection(CategoryFilter));
-        AddActive(active, "season", "Saison", Selection(SeasonFilter));
-        AddActive(active, "week", "Week", Selection(WeekFilter));
-        AddActive(active, "car", "Voiture", Selection(CarFilter));
-        AddActive(active, "track", "Circuit", Selection(TrackFilter));
-        AddActive(active, "copy-status", "État", Selection(CopyStatusFilter));
-        FilterPresentation.Rebuild(ActiveFiltersPanel, active, OnRemoveFilter);
-    }
+    private void RebuildActiveFilters() =>
+        FilterPresentation.Rebuild(ActiveFiltersPanel, SearchBox, filters, OnRemoveFilter, Selection);
 
     private string? Selection(ComboBox filter)
     {
@@ -535,10 +459,6 @@ public sealed partial class IracingCopyPage : Page
         return filter.SelectedIndex > 0 ? value : null;
     }
 
-    private static void AddActive(List<(string Key, string Label)> filters, string key, string label, string? value)
-    {
-        if (!string.IsNullOrWhiteSpace(value)) filters.Add((key, $"{label} : {value}"));
-    }
 
     private bool MatchesSelection(string value, ComboBox filter) =>
         Selection(filter) is not string selected || value.Equals(selected, StringComparison.OrdinalIgnoreCase);
@@ -551,69 +471,9 @@ public sealed partial class IracingCopyPage : Page
             _ => true
         };
 
-    private async Task<SetupWeekChoice?> AskWeekAsync(string fileName)
-    {
-        SetupWeekChoice? selectedWeek = null;
-        var weekButtons = new List<ToggleButton>();
-        var weekGrid = new Grid { RowSpacing = 8, ColumnSpacing = 8 };
-        for (var column = 0; column < 8; column++)
-            weekGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        weekGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        weekGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        var content = new StackPanel { Spacing = 12 };
-        content.Children.Add(new TextBlock { Text = $"Choisissez la semaine commune pour :\n{fileName}", TextWrapping = TextWrapping.Wrap });
-        content.Children.Add(new TextBlock { Text = "Cette Week sera appliquée à tous les setups de cette copie :", Opacity = 0.75 });
-        content.Children.Add(weekGrid);
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = "Choisir la semaine",
-            Content = content,
-            PrimaryButtonText = "Confirmer",
-            CloseButtonText = "Annuler",
-            IsPrimaryButtonEnabled = false,
-            DefaultButton = ContentDialogButton.Primary
-        };
-
-        for (var week = 1; week <= 13; week++)
-        {
-            var value = week;
-            var button = new ToggleButton { Content = week.ToString(), Width = 48, Height = 40 };
-            button.Click += (_, _) =>
-            {
-                foreach (var candidate in weekButtons) candidate.IsChecked = false;
-                button.IsChecked = true;
-                selectedWeek = SetupWeekChoice.Numeric(value);
-                dialog.IsPrimaryButtonEnabled = true;
-            };
-            Grid.SetRow(button, (week - 1) / 7);
-            Grid.SetColumn(button, (week - 1) % 7);
-            weekButtons.Add(button);
-            weekGrid.Children.Add(button);
-        }
-
-        AddSpecialChoice("NEC", SetupWeekChoice.Nec, 0, 7);
-        AddSpecialChoice("Sans Week", SetupWeekChoice.NoWeek, 1, 7);
-
-        return await dialog.ApplyActionStyles().ShowAsync() == ContentDialogResult.Primary ? selectedWeek : null;
-
-        void AddSpecialChoice(string label, SetupWeekChoice choice, int row, int column)
-        {
-            var button = new ToggleButton { Content = label, MinWidth = 78, Height = 40 };
-            button.Click += (_, _) =>
-            {
-                foreach (var candidate in weekButtons) candidate.IsChecked = false;
-                button.IsChecked = true;
-                selectedWeek = choice;
-                dialog.IsPrimaryButtonEnabled = true;
-            };
-            Grid.SetRow(button, row);
-            Grid.SetColumn(button, column);
-            weekButtons.Add(button);
-            weekGrid.Children.Add(button);
-        }
-    }
+    private Task<SetupWeekChoice?> AskWeekAsync(string fileName) =>
+        WeekChoiceDialog.ShowAsync(XamlRoot, "Choisir la semaine", $"Choisissez la semaine commune pour :\n{fileName}",
+            "Cette Week sera appliquée à tous les setups de cette copie :");
 
     private sealed class CopyRow : INotifyPropertyChanged
     {

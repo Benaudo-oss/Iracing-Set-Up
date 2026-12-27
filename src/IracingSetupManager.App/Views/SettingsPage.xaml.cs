@@ -14,10 +14,23 @@ namespace IracingSetupManager.App.Views;
 public sealed partial class SettingsPage : Page
 {
     private readonly List<PathElementRow> pathLayout = [];
+    private readonly Dictionary<string, (TextBox Path, ToggleSwitch Toggle)> providerControls;
     private readonly SemaphoreSlim sourceSettingsSaveLock = new(1, 1);
     private bool loadingSettings;
 
-    public SettingsPage() => InitializeComponent();
+    public SettingsPage()
+    {
+        InitializeComponent();
+        providerControls = new(StringComparer.Ordinal)
+        {
+            ["GO Setups"] = (GoPathBox, GoToggle),
+            ["Grid & Go"] = (GngPathBox, GngToggle),
+            ["VRS"] = (VrsPathBox, VrsToggle),
+            ["SRS"] = (SrsPathBox, SrsToggle),
+            ["P1Doks"] = (P1DoksPathBox, P1DoksToggle),
+            ["Coach Dave Academy (CDA)"] = (CdaPathBox, CdaToggle)
+        };
+    }
 
     private async void OnLoaded(object sender, RoutedEventArgs e) =>
         await UiOperation.RunAsync(LoadSettingsAsync, "Impossible de charger les paramètres", SettingsInfo);
@@ -42,12 +55,8 @@ public sealed partial class SettingsPage : Page
         var synchronizationSelection = await App.Services.SynchronizationSelection.GetAsync();
         HymoToggle.IsOn = await App.Services.HymoMonitoring.IsEnabledAsync();
         HymoModeText.Text = $"{synchronizationSelection.Categories.Count} catégorie(s)";
-        SetProviderFolder(folders.FirstOrDefault(item => item.Provider == "GO Setups"));
-        SetProviderFolder(folders.FirstOrDefault(item => item.Provider == "Grid & Go"));
-        SetProviderFolder(folders.FirstOrDefault(item => item.Provider == "VRS"));
-        SetProviderFolder(folders.FirstOrDefault(item => item.Provider == "SRS"));
-        SetProviderFolder(folders.FirstOrDefault(item => item.Provider == "P1Doks"));
-        SetProviderFolder(folders.FirstOrDefault(item => item.Provider == "Coach Dave Academy (CDA)"));
+        foreach (var provider in providerControls.Keys)
+            SetProviderFolder(folders.FirstOrDefault(item => item.Provider == provider));
         SetPathLayout(await App.Services.IracingPathLayout.GetAsync());
         RefreshRecognitionAliases();
         }
@@ -99,11 +108,9 @@ public sealed partial class SettingsPage : Page
             await App.Services.Monitoring.StartAsync();
         }
         else await App.Services.Monitoring.StopAsync();
-        SettingsInfo.Severity = InfoBarSeverity.Success;
-        SettingsInfo.Message = enabled
+        ShowSettingsMessage(enabled
             ? "La surveillance automatique est activée et mémorisée."
-            : "La surveillance automatique est arrêtée et restera désactivée au prochain lancement.";
-        SettingsInfo.IsOpen = true;
+            : "La surveillance automatique est arrêtée et restera désactivée au prochain lancement.");
     }
 
     private async void OnSourceMonitoringToggled(object sender, RoutedEventArgs e)
@@ -134,9 +141,7 @@ public sealed partial class SettingsPage : Page
             await App.Services.HymoMonitoring.SaveAsync(HymoToggle.IsOn);
             await App.Services.Monitoring.RefreshFoldersAsync();
 
-            SettingsInfo.Severity = InfoBarSeverity.Success;
-            SettingsInfo.Message = "L’état des sources surveillées est enregistré.";
-            SettingsInfo.IsOpen = true;
+            ShowSettingsMessage("L’état des sources surveillées est enregistré.");
         }
         finally
         {
@@ -202,9 +207,7 @@ public sealed partial class SettingsPage : Page
             alias.Text,
             value);
         RefreshRecognitionAliases();
-        SettingsInfo.Severity = InfoBarSeverity.Success;
-        SettingsInfo.Message = "L’abréviation a été enregistrée.";
-        SettingsInfo.IsOpen = true;
+        ShowSettingsMessage("L’abréviation a été enregistrée.");
     }
 
     private async void OnDeleteRecognitionAlias(object sender, RoutedEventArgs e) =>
@@ -225,9 +228,7 @@ public sealed partial class SettingsPage : Page
         if (await dialog.ApplyActionStyles().ShowAsync() != ContentDialogResult.Primary) return;
         await App.Services.RecognitionAliases.DeleteAsync(id);
         RefreshRecognitionAliases();
-        SettingsInfo.Severity = InfoBarSeverity.Success;
-        SettingsInfo.Message = "L’abréviation a été supprimée.";
-        SettingsInfo.IsOpen = true;
+        ShowSettingsMessage("L’abréviation a été supprimée.");
     }
 
     private async void OnChooseArchive(object sender, RoutedEventArgs e) =>
@@ -250,9 +251,7 @@ public sealed partial class SettingsPage : Page
         var archive = await App.Services.ArchivePaths.GetAsync();
         if (string.IsNullOrWhiteSpace(archive))
         {
-            SettingsInfo.Severity = InfoBarSeverity.Warning;
-            SettingsInfo.Message = "Choisissez d’abord le dossier d’archive.";
-            SettingsInfo.IsOpen = true;
+            ShowSettingsMessage("Choisissez d’abord le dossier d’archive.", InfoBarSeverity.Warning);
             return;
         }
 
@@ -269,9 +268,7 @@ public sealed partial class SettingsPage : Page
         };
         if (await dialog.ApplyActionStyles().ShowAsync() != ContentDialogResult.Primary) return;
         var moved = await App.Services.ArchiveReorganization.ReorganizeAsync(archive);
-        SettingsInfo.Severity = InfoBarSeverity.Success;
-        SettingsInfo.Message = $"Réorganisation terminée : {moved} fichier(s) déplacé(s).";
-        SettingsInfo.IsOpen = true;
+        ShowSettingsMessage($"Réorganisation terminée : {moved} fichier(s) déplacé(s).");
     }
 
     private async void OnSaveTeamName(object sender, RoutedEventArgs e) => await SaveTeamNameAsync();
@@ -289,15 +286,12 @@ public sealed partial class SettingsPage : Page
         {
             await App.Services.IracingTeam.SaveNameAsync(IracingTeamNameBox.Text);
             IracingTeamNameBox.Text = (await App.Services.IracingTeam.GetNameAsync()) ?? string.Empty;
-            SettingsInfo.Severity = InfoBarSeverity.Success;
-            SettingsInfo.Message = $"Team Garage61 enregistrée : {IracingTeamNameBox.Text}";
+            ShowSettingsMessage($"Team Garage61 enregistrée : {IracingTeamNameBox.Text}");
         }
         catch (Exception exception)
         {
-            SettingsInfo.Severity = InfoBarSeverity.Error;
-            SettingsInfo.Message = exception.Message;
+            ShowSettingsMessage(exception.Message, InfoBarSeverity.Error);
         }
-        SettingsInfo.IsOpen = true;
     }
 
     private async void OnChooseProviderFolder(object sender, RoutedEventArgs e)
@@ -323,9 +317,7 @@ public sealed partial class SettingsPage : Page
         }
         catch (InvalidOperationException exception)
         {
-            SettingsInfo.Severity = InfoBarSeverity.Error;
-            SettingsInfo.Message = exception.Message;
-            SettingsInfo.IsOpen = true;
+            ShowSettingsMessage(exception.Message, InfoBarSeverity.Error);
         }
     }
 
@@ -343,12 +335,9 @@ public sealed partial class SettingsPage : Page
 
         await App.Services.HymoMonitoring.SaveAsync(HymoToggle.IsOn);
 
-        AddProviderIfEnabled(folders, GoToggle, GoPathBox, "GO Setups");
-        AddProviderIfEnabled(folders, GngToggle, GngPathBox, "Grid & Go");
-        AddProviderIfEnabled(folders, VrsToggle, VrsPathBox, "VRS");
-        AddProviderIfEnabled(folders, SrsToggle, SrsPathBox, "SRS");
-        AddProviderIfEnabled(folders, P1DoksToggle, P1DoksPathBox, "P1Doks");
-        AddProviderIfEnabled(folders, CdaToggle, CdaPathBox, "Coach Dave Academy (CDA)");
+        foreach (var (provider, (path, toggle)) in providerControls)
+            if (toggle.IsOn && !string.IsNullOrWhiteSpace(path.Text))
+                folders.Add(new MonitoredFolder(path.Text, ImportFolderKind.OfficialProviderApplication, provider));
         await App.Services.MonitoredFolders.SaveAsync(folders);
         await App.Services.AutomaticMonitoring.SaveAsync(AutomaticMonitoringToggle.IsOn);
         await App.Services.IracingPathLayout.SaveAsync(pathLayout.Select(item => item.Key).ToArray());
@@ -360,9 +349,7 @@ public sealed partial class SettingsPage : Page
         {
             await App.Services.Monitoring.StartAsync();
         }
-        SettingsInfo.Severity = InfoBarSeverity.Success;
-        SettingsInfo.Message = "Les paramètres ont été enregistrés.";
-        SettingsInfo.IsOpen = true;
+        ShowSettingsMessage("Les paramètres ont été enregistrés.");
     }
 
     private void OnMovePathUp(object sender, RoutedEventArgs e) => MovePathElement(sender, -1);
@@ -419,51 +406,29 @@ public sealed partial class SettingsPage : Page
         {
             var name = $"IracingSetupManager-{DateTime.Now:yyyyMMdd-HHmmss}.db";
             var path = await App.Services.Backups.BackupAsync(Path.Combine(folder, name));
-            SettingsInfo.Severity = InfoBarSeverity.Success;
-            SettingsInfo.Message = $"Sauvegarde créée : {path}";
+            ShowSettingsMessage($"Sauvegarde créée : {path}");
         }
         catch (Exception exception)
         {
-            SettingsInfo.Severity = InfoBarSeverity.Error;
-            SettingsInfo.Message = exception.Message;
+            ShowSettingsMessage(exception.Message, InfoBarSeverity.Error);
         }
-        SettingsInfo.IsOpen = true;
     }
 
     private void SetProviderFolder(MonitoredFolder? folder)
     {
-        if (folder is null)
-        {
-            return;
-        }
-
-        var (textBox, toggle) = folder.Provider switch
-        {
-            "GO Setups" => (GoPathBox, GoToggle),
-            "Grid & Go" => (GngPathBox, GngToggle),
-            "VRS" => (VrsPathBox, VrsToggle),
-            "SRS" => (SrsPathBox, SrsToggle),
-            "P1Doks" => (P1DoksPathBox, P1DoksToggle),
-            "Coach Dave Academy (CDA)" => (CdaPathBox, CdaToggle),
-            _ => throw new InvalidOperationException("Fournisseur inconnu.")
-        };
+        if (folder is null) return;
+        if (folder.Provider is null || !providerControls.TryGetValue(folder.Provider, out var controls))
+            throw new InvalidOperationException("Fournisseur inconnu.");
+        var (textBox, toggle) = controls;
         textBox.Text = folder.Path;
         toggle.IsOn = true;
     }
 
-    private static void AddProviderIfEnabled(
-        ICollection<MonitoredFolder> folders,
-        ToggleSwitch toggle,
-        TextBox textBox,
-        string provider)
+    private void ShowSettingsMessage(string message, InfoBarSeverity severity = InfoBarSeverity.Success)
     {
-        if (toggle.IsOn && !string.IsNullOrWhiteSpace(textBox.Text))
-        {
-            folders.Add(new MonitoredFolder(
-                textBox.Text,
-                ImportFolderKind.OfficialProviderApplication,
-                provider));
-        }
+        SettingsInfo.Severity = severity;
+        SettingsInfo.Message = message;
+        SettingsInfo.IsOpen = true;
     }
 
     private sealed record PathElementRow(string Key, string Label);
